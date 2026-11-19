@@ -3,3 +3,5 @@
 *.rendered.yaml
 /out/
 .env
+# The bench's runs: answers and spend rows, per box.
+/bench/results/

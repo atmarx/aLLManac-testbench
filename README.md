@@ -92,6 +92,19 @@ Beside Et Al at work it is the same steps on the work portal's overlay, with the
 - **Cost per conversation, not per question.**  A multi-turn chat resends everything before it, and a reasoning model's thinking is billed as output.
 - **Any call that isn't the person's question.**  Titles are off.  LibreChat summarizes a conversation that outgrows its window: grep the testbench's log for `Summarization triggered`.
 
+### Running them
+
+`bench/run_modes.py` asks the modes through the chat itself and reads each turn's cost from the gateway.  Run it on the box, from the platform's directory, with the stack up:
+
+    python3 -I testbench/bench/run_modes.py                          # Instant, Thinking and Pro, a fresh chat per question
+    python3 -I testbench/bench/run_modes.py --modes pro --one-chat   # one chat, as one person would ask
+    python3 -I testbench/bench/run_modes.py --questions prompts.jsonl
+
+- **It asks as nobody who can sign in.**  Each run adds one user to the testbench's Mongo, at `bench-<run>@testbench.invalid`, with no password and no realm link.  It reaches the chat with a JWT minted inside the testbench container from that container's own secret.  At the end the user, its chats and its messages are deleted (`--keep` leaves them).
+- **The meter is the gateway.**  A run's spend rows are exactly the rows whose `end_user` is that address, so they stand apart from people's own turns.  Each row is paired with its turn, with the input, cached, output and reasoning tokens and the dollars.  If the row count doesn't match the turn count, the rows are written unpaired and the run exits 1.
+- **The pricing mode is refused.**  Its turns carry tool schemas and tool calls, so they aren't comparable.
+- **It writes** `bench/results/<run>.jsonl` (one line per turn, with the answer the person would see) and `<run>.md` (the table, and what Edu would charge for the same messages, from `pricing/findings.json`).  `results/` is ignored by git.
+
 ## Verified, and not
 
 Verified in the pinned 0.8.8 image, by reading its code or running it:

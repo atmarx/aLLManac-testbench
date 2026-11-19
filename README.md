@@ -1,0 +1,99 @@
+# Testbench
+
+A second LibreChat that sits beside a staff portal's own chat and offers three modes and nothing else: **Instant**, **Thinking** and **Pro**.  It exists to answer one question with real traffic: what does a ChatGPT-style experience cost, and how good is it, when we run it ourselves on API models behind our own gateway?
+
+It is a module, like Et Al: its own repository, checked out at `testbench/` beside the platform, pulled into a box by a compose `include:` behind the `testbench` profile, with its own public host.  It shares nothing with the box's chat but the network: its own Mongo, its own sign-in client, its own gateway key.
+
+## The three modes
+
+| Mode | Model (default) | Effort | API | Prompt |
+|---|---|---|---|---|
+| Instant | `gpt-6.2-sol` | low | Chat Completions | `base.txt` + `instant.txt` |
+| Thinking | `gpt-6.2-sol` | high | Chat Completions | `base.txt` + `thinking.txt` |
+| Pro | `gpt-6.2-astra` | high | Responses | `base.txt` + `pro.txt` |
+
+Every value in that table is a line in the box's `.env` (`env.snippet`), so a box at home can point the modes at a local model and a box at work at the Foundry deployments without a change here.
+
+The picker shows those three and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no tools, no MCP servers, no uploads, no web search, no memory and no sharing.  Temporary chats work as LibreChat's default allows.
+
+## The system prompt
+
+The prompts in `prompts/` are copied unchanged from the institutional chatbot benchmark kit: a shared base and one overlay per mode, written with ChatGPT for this comparison.  The kit's three placeholders (`[ASSISTANT_NAME]`, `[INSTITUTION_NAME]`, `[INTENDED_AUDIENCES]`) are filled from `.env`, and a mode won't start with any left unfilled.
+
+Each mode's prompt ends with one line: `Today's date is {{current_date}}.`  LibreChat writes the date in at each turn, as `2026-11-19 (Thursday)`.  Two rules hold it there.
+
+- **The date, and never the time.**  `{{current_datetime}}` changes the prompt on every request, and a provider caches a prompt only up to the first byte that changed.  A date changes once a day.
+- **Last.**  Everything before it is the same bytes all day, so the cached part is all of the prompt but its last line.
+
+It matters for the answers, not only the bill.  In the direct-API bench these modes were measured from, the same four "what time is it in" questions got the wrong time zone in 11 of 12 answers on 6.1 without the date, and 12 of 12 right with it.  On 6.2 without the date, Instant gave summer time in November twice and made up a date twice, and with it every answer was right.
+
+The date is written in the zone the browser reports, and in `TESTBENCH_TZ` when it reports none.
+
+## How it is built
+
+- `compose.yml`: the LibreChat (the platform's pinned 0.8.8 image) and its own Mongo.  No port is published.  The container's environment is named variable by variable, with no `env_file`, so it never holds the box's other secrets.
+- `render.js`: writes the LibreChat config at every container start, inside the container, from `prompts/` and the environment.  It checks the file against the image's own config schema, the same strict parse LibreChat runs at boot, and also fails on any key that parse would drop without a word (LibreChat is strict only at the top level).  A bad config stops the container before LibreChat starts.  Nothing is written into the checkout.
+- `prompts/`: the kit's prompts.
+- `caddy/testbench.caddy`: the public host, for the box's `site/caddy/hosts/`.  It refuses every write to `/api/admin/config`.  Nobody here is an ADMIN today: no admin role is mapped, and an OpenID sign-in creates an ordinary user.  But an ADMIN's config override could add an MCP server that is handed this container's secrets, so the route stays closed in case someone is made one later.
+- `env.snippet`: every variable, each with a comment.
+
+The gateway key and the sign-in secret stay `${VAR}` in the config, for LibreChat to fill itself, so neither is ever written to a file.
+
+## Putting it on a box
+
+The plumbing lane's, step by step.  Nothing here has run on a box yet.
+
+1. **Check it out** at `testbench/` beside the platform, where `et-al/` is.
+2. **Pull it into the box's compose.**  In `site/compose.yml`, beside Et Al's:
+   ```yaml
+   include:
+     - path: ./testbench/compose.yml
+       project_directory: .
+   ```
+   and pass the host to the edge, as Et Al's hosts are:
+   ```yaml
+   edge:
+     environment:
+       TESTBENCH_HOST: ${TESTBENCH_HOST:?}
+   ```
+3. **Give it a host.**  Copy `caddy/testbench.caddy` to `site/caddy/hosts/`.  The box's wildcard name and certificate cover `testbench.`.
+4. **Fill `.env`** from `env.snippet`.  `COMPOSE_PROFILES` is the whole list (`edge,et-al,testbench`).  Make the five secrets once (the commands are in the snippet) and never again.  With `EDGE_TLS=internal`, set `TESTBENCH_EXTRA_CA_CERTS` to the edge's root, which the container already mounts.
+5. **The realm.**  No realm import: these are steps on the live realm.
+   - A confidential client `testbench-chat`, standard flow, redirect URI `https://<TESTBENCH_HOST>/oauth/openid/callback`, web origin `https://<TESTBENCH_HOST>`.  Its secret goes in `.env` as `TESTBENCH_OPENID_CLIENT_SECRET`.
+   - A group `/testbench`, and the people who may use the testbench in it.
+   - On the client, a Group Membership mapper: claim `groups`, **full group path on**, added to the access token.  LibreChat lets in only a person whose access token's `groups` holds `/testbench` exactly.
+6. **The gateway.**
+   - Every model the modes name must be in the gateway **and priced**: input, cached input and output.  An unpriced model meters $0, and the spend rows are this module's meter.
+   - A key for this module alone, with its own budget, as `TESTBENCH_GATEWAY_KEY`.  Each turn carries the person's email (`x-litellm-end-user-id`), so the rows say who.
+   - Check that the effort reaches the provider.  The gateway runs with `drop_params`, which drops what it thinks a model can't take.  Send one Pro turn, find its request id at the provider, and check that its reasoning tokens are more than zero and its effort is high.  Do the same for Thinking.
+7. **Start it.**  `just up`, then `docker logs` on the testbench container should open with `testbench: wrote /tmp/testbench/librechat.yaml: Instant=…, Thinking=…, Pro=…`.  Sign in as someone in `/testbench`: the picker should hold the three modes and nothing else.
+
+Beside Et Al at work it is the same steps on the work portal's overlay, with the work realm and gateway.
+
+## What to measure
+
+- **The same questions as the direct bench**, through each mode: the four time questions and the eight longer prompts.  The difference between the gateway's rows and the direct runs is what the chat adds on its own.
+- **Caching across turns.**  The Pro prompt is about 1,070 tokens, over the 1,024-token floor, so a second turn within the cache window should show it as cached input.  Instant's and Thinking's are about 970 tokens and are under the floor until the conversation itself pushes the prefix over.
+- **Cost per conversation, not per question.**  A multi-turn chat resends everything before it, and a reasoning model's thinking is billed as output.
+- **Any call that isn't the person's question.**  Titles are off.  LibreChat summarizes a conversation that outgrows its window: grep the testbench's log for `Summarization triggered`.
+
+## Verified, and not
+
+Verified in the pinned 0.8.8 image, by reading its code or running it:
+
+- A model spec's preset takes `promptPrefix`, `reasoning_effort`, `useResponsesApi` and `maxContextTokens`, and a custom endpoint's request keeps all four.
+- `{{current_date}}` is replaced in a spec's prompt.  A custom endpoint's chat runs as an ephemeral agent, where the date is written in the browser's zone (else the container's `TZ`).  Because the prompt holds a date, LibreChat moves all of it to the agent's dynamic instructions; for an OpenAI-compatible endpoint those still go out as the one system message, with the date last.
+- A spec's prompt is stripped from what the browser is sent.
+- With agents turned off, a plain spec chat is still allowed (the agents permission is skipped for a non-agent endpoint).
+- The group check reads an array claim at `groups` in the access token, and an OpenID sign-in creates the person's account, as an ordinary user, with no registration switch.  The first-user-is-ADMIN rule belongs to email registration, which is off.
+- The rendered config passes the image's schema with no key dropped.  Booted locally with its own Mongo and no Meili or RAG: the config loaded, the server listened on 3080, and a failed OpenID discovery was retried every five seconds, not given up on.
+- Under a parent compose file, the include parses, and `caddy-data` declared in both files is the parent's one volume.
+- `TZ` decides the date the prompt carries.
+
+Not verified until it runs on a box:
+
+- That the picker shows exactly the three modes.  The local boot had no realm to sign in to.
+- That the effort and the Responses reasoning reach Azure through the gateway (step 6).
+- That a second turn reads the prompt from cache.
+- That `contextCost` shows a price for the 6.2 names.  LibreChat says a point release inherits its family's pricing; nobody has looked.
+- How 0.8.8 behaves at the window's edge with summarization left at its default.  At 128,000 tokens the bench's prompts never reach it.

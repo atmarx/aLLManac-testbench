@@ -1,0 +1,28 @@
+# The testbench's public host.  A box installs this file at
+# site/caddy/hosts/testbench.caddy, and passes TESTBENCH_HOST into the edge's
+# environment from site/compose.yml (as it does Et Al's hosts).
+#
+# On 0.8.8 an ADMIN can write config overrides through /api/admin/config,
+# including an MCP server that gets the container's ${VAR}s filled in.  Nobody
+# is an ADMIN here (no admin role is mapped, and an OpenID sign-in makes an
+# ordinary user), but this container holds the gateway key and the sign-in
+# secret, so the edge refuses every write to that route anyway, as it does on
+# the platform's course hosts.
+{$TESTBENCH_HOST} {
+    tls {$EDGE_TLS:internal}
+    import upgrade_page
+
+    @admin_config_write {
+        path /api/admin/config*
+        not method GET HEAD
+    }
+    header @admin_config_write {
+        X-Almanac-Wall admin-config
+        Content-Type application/json
+    }
+    respond @admin_config_write `{"error": "Configuration overrides are turned off on the testbench."}` 403
+
+    reverse_proxy testbench:3080 {
+        header_up -X-Tenant-Id
+    }
+}

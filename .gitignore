@@ -1,0 +1,5 @@
+# Nothing is rendered into the checkout: render.js writes inside the container.
+# These guard against a local test run leaving files behind.
+*.rendered.yaml
+/out/
+.env

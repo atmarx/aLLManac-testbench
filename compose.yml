@@ -1,0 +1,128 @@
+# The testbench: a second LibreChat beside a portal box's own chat, offering
+# three modes (Instant, Thinking, Pro) and nothing else.  NOT part of the core
+# stack.  A box pulls it in from its own site/compose.yml, the same way it
+# pulls in Et Al, with the platform's directory as the project directory so
+# the ./testbench paths below resolve there:
+#
+#   include:
+#     - path: ./testbench/compose.yml
+#       project_directory: .
+#
+# Its services sit behind the `testbench` profile; add it to COMPOSE_PROFILES
+# in the box's .env (the whole list: edge,et-al,testbench).
+#
+# It shares nothing with the box's chat but the network: its own Mongo, its own
+# sign-in client, its own gateway key.  No port is published; the box's edge
+# reaches it as testbench:3080 (caddy/testbench.caddy).
+#
+# No secrets here.  Every value comes from the box's .env, named one by one:
+# no env_file, so this container never holds the box's other secrets.
+services:
+  testbench-mongo:
+    profiles: ["testbench"]
+    image: ${MONGO_IMAGE:-mongo:7}
+    # WiredTiger's open files: Docker's soft limit of 1024 is below MongoDB's
+    # documented floor of 64000 (the platform's own Mongo crossed it).
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
+    volumes:
+      - testbench-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  testbench:
+    profiles: ["testbench"]
+    image: ${LIBRECHAT_IMAGE:-ghcr.io/librechat-ai/librechat:v0.8.8@sha256:5b706bcee1ca154a1e2987303aaeca0eb27f97919cccee4bb604226c2f8abf61}
+    # The config is written at every start, from the module's prompts and the
+    # values below, and checked against this image's own schema; a bad one
+    # stops the container before LibreChat starts (render.js).
+    # An empty NODE_EXTRA_CA_CERTS is dropped first: Node warns on an empty one.
+    command: ["sh", "-c", "[ -n \"$$NODE_EXTRA_CA_CERTS\" ] || unset NODE_EXTRA_CA_CERTS; node /testbench/render.js /tmp/testbench/librechat.yaml && exec npm run backend"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3080"
+      CONFIG_PATH: /tmp/testbench/librechat.yaml
+      MONGO_URI: mongodb://testbench-mongo:27017/LibreChat
+      # No search index and no file store: nothing here is uploaded, and an
+      # unset SEARCH would still leave LibreChat looking for a Meili.
+      SEARCH: "false"
+      SCHEDULES_SINGLE_PROCESS: "true"
+      # The zone {{current_date}} is written in, so the date in the prompt
+      # turns over at the institution's midnight, not UTC's.
+      TZ: ${TESTBENCH_TZ:-UTC}
+      APP_TITLE: ${TESTBENCH_APP_TITLE:-Testbench}
+      DOMAIN_CLIENT: https://${TESTBENCH_HOST:?the public name, e.g. testbench.<the box's domain>}
+      DOMAIN_SERVER: https://${TESTBENCH_HOST:?}
+      # Pinned once per box.  A new CREDS_KEY/IV strands what LibreChat has
+      # stored encrypted; new JWT secrets sign everyone out.
+      JWT_SECRET: ${TESTBENCH_JWT_SECRET:?}
+      JWT_REFRESH_SECRET: ${TESTBENCH_JWT_REFRESH_SECRET:?}
+      CREDS_KEY: ${TESTBENCH_CREDS_KEY:?}
+      CREDS_IV: ${TESTBENCH_CREDS_IV:?}
+      SESSION_SECRET: ${TESTBENCH_SESSION_SECRET:?}
+      OPENID_SESSION_SECRET: ${TESTBENCH_SESSION_SECRET:?}
+      # Sign-in: the box's realm, this module's own client, and only people in
+      # the testbench group (by full path) get in.
+      ALLOW_EMAIL_LOGIN: "false"
+      ALLOW_REGISTRATION: "false"
+      ALLOW_SOCIAL_LOGIN: "true"
+      OPENID_ISSUER: ${TESTBENCH_OPENID_ISSUER:?the realm's public issuer URL}
+      OPENID_CLIENT_ID: ${TESTBENCH_OPENID_CLIENT_ID:-testbench-chat}
+      OPENID_CLIENT_SECRET: ${TESTBENCH_OPENID_CLIENT_SECRET:?}
+      OPENID_SCOPE: openid profile email
+      OPENID_CALLBACK_URL: /oauth/openid/callback
+      OPENID_BUTTON_LABEL: ${TESTBENCH_BUTTON_LABEL:-Sign in}
+      OPENID_REQUIRED_ROLE: ${TESTBENCH_GROUP:-/testbench}
+      OPENID_REQUIRED_ROLE_PARAMETER_PATH: groups
+      OPENID_REQUIRED_ROLE_TOKEN_KIND: access
+      # Empty when the edge has a real certificate.  With EDGE_TLS=internal,
+      # the edge's own root, as the box's chat has it:
+      # /caddy-data/caddy/pki/authorities/local/root.crt
+      NODE_EXTRA_CA_CERTS: ${TESTBENCH_EXTRA_CA_CERTS:-}
+      # The gateway.  LibreChat fills these two itself, so the key is never
+      # written into the config file.
+      TESTBENCH_GATEWAY_URL: ${TESTBENCH_GATEWAY_URL:-http://litellm:4000/v1}
+      TESTBENCH_GATEWAY_KEY: ${TESTBENCH_GATEWAY_KEY:?a gateway key for this module alone}
+      # What render.js fills: the kit's three placeholders, and each mode.
+      TESTBENCH_ASSISTANT_NAME: ${TESTBENCH_ASSISTANT_NAME:?}
+      TESTBENCH_INSTITUTION_NAME: ${TESTBENCH_INSTITUTION_NAME:?}
+      TESTBENCH_AUDIENCES: ${TESTBENCH_AUDIENCES:?}
+      TESTBENCH_ENDPOINT_NAME: ${TESTBENCH_ENDPOINT_NAME:-Testbench}
+      TESTBENCH_INSTANT_MODEL: ${TESTBENCH_INSTANT_MODEL:-gpt-6.2-sol}
+      TESTBENCH_INSTANT_EFFORT: ${TESTBENCH_INSTANT_EFFORT:-low}
+      TESTBENCH_INSTANT_CONTEXT: ${TESTBENCH_INSTANT_CONTEXT:-128000}
+      TESTBENCH_INSTANT_RESPONSES: ${TESTBENCH_INSTANT_RESPONSES:-false}
+      TESTBENCH_THINKING_MODEL: ${TESTBENCH_THINKING_MODEL:-gpt-6.2-sol}
+      TESTBENCH_THINKING_EFFORT: ${TESTBENCH_THINKING_EFFORT:-high}
+      TESTBENCH_THINKING_CONTEXT: ${TESTBENCH_THINKING_CONTEXT:-128000}
+      TESTBENCH_THINKING_RESPONSES: ${TESTBENCH_THINKING_RESPONSES:-false}
+      TESTBENCH_PRO_MODEL: ${TESTBENCH_PRO_MODEL:-gpt-6.2-astra}
+      TESTBENCH_PRO_EFFORT: ${TESTBENCH_PRO_EFFORT:-high}
+      TESTBENCH_PRO_CONTEXT: ${TESTBENCH_PRO_CONTEXT:-128000}
+      TESTBENCH_PRO_RESPONSES: ${TESTBENCH_PRO_RESPONSES:-true}
+    volumes:
+      # The module itself, read-only: render.js and the prompts.  A directory,
+      # never a single file, so a `git pull` here reaches the container.
+      - ./testbench:/testbench:ro
+      - testbench-images:/app/client/public/images
+      - testbench-logs:/app/api/logs
+      # The edge's PKI, read-only, for NODE_EXTRA_CA_CERTS above.  The same
+      # volume the box's chat mounts: declaring it below as well resolves to
+      # the box's one, not a second (checked with compose's include).
+      - caddy-data:/caddy-data:ro
+    depends_on:
+      testbench-mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  testbench-mongo-data:
+  testbench-images:
+  testbench-logs:
+  caddy-data:

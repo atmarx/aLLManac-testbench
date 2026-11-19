@@ -14,7 +14,22 @@ It is a module, like Et Al: its own repository, checked out at `testbench/` besi
 
 Every value in that table is a line in the box's `.env` (`env.snippet`), so a box at home can point the modes at a local model and a box at work at the Foundry deployments without a change here.
 
-The picker shows those three and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no tools, no MCP servers, no uploads, no web search, no memory and no sharing.  Temporary chats work as LibreChat's default allows.
+The picker shows those three and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no web search, no memory and no sharing, and the three modes have no tools.  Temporary chats work as LibreChat's default allows.
+
+## The pricing mode
+
+Optional, and off unless `TESTBENCH_PRICING_MODEL` is set.  It adds a fourth mode, **Assistant**, whose turns carry the five tools of the pricing service (`pricing/`, its own README): price a prompt, price a pasted usage report or credit bill, price an agent loop, read the measured findings, and build the cost report.  Its prompt is `prompts/pricing.txt` alone, not the kit's base.
+
+- **Only that mode carries the tools.**  Tool schemas ride every turn (about 900 tokens for these five), and the three benchmark modes must keep the token counts they were measured at.  The server is pinned to the mode's spec (`mcpServers`) and hidden from the chat's server menu (`chatMenu: false`), so nobody can add it to another mode.
+- **Two switches it needs, both set only when the mode is on.**  LibreChat 0.8.8 drops an MCP tool from the turn unless the person holds MCP *use* (`interface.mcpServers.use`) and the agents endpoint has the `tools` capability.  Create, share and public stay off, and so does the agent builder.
+- **The service is `testbench-pricing`,** built from `pricing/`, on the compose network only, at `http://testbench-pricing:8080/mcp` (no trailing slash: a slash gets a 307 LibreChat won't follow).  It holds no secrets and makes no model calls.  The chat waits for it to be healthy, because LibreChat connects to a declared server once, at boot.
+- **The calculator page** is served by the same container at `/report/`.  It reaches the public only if the box routes it: add to the box's copy of `testbench.caddy`, above the `reverse_proxy` line,
+  ```caddy
+  handle /report* {
+      reverse_proxy testbench-pricing:8080
+  }
+  ```
+  and set `TESTBENCH_PRICING_REPORT_URL` to `https://<TESTBENCH_HOST>/report/` so the tools link to it.  Routed, the page needs no sign-in.
 
 ## The system prompt
 

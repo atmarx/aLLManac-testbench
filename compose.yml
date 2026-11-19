@@ -106,6 +106,13 @@ services:
       TESTBENCH_PRO_EFFORT: ${TESTBENCH_PRO_EFFORT:-high}
       TESTBENCH_PRO_CONTEXT: ${TESTBENCH_PRO_CONTEXT:-128000}
       TESTBENCH_PRO_RESPONSES: ${TESTBENCH_PRO_RESPONSES:-true}
+      # The pricing mode: a fourth spec carrying the pricing service's tools.
+      # Unset model, no fourth mode (render.js).
+      TESTBENCH_PRICING_MODEL: ${TESTBENCH_PRICING_MODEL:-}
+      TESTBENCH_PRICING_EFFORT: ${TESTBENCH_PRICING_EFFORT:-medium}
+      TESTBENCH_PRICING_CONTEXT: ${TESTBENCH_PRICING_CONTEXT:-128000}
+      TESTBENCH_PRICING_RESPONSES: ${TESTBENCH_PRICING_RESPONSES:-false}
+      TESTBENCH_PRICING_URL: http://testbench-pricing:8080/mcp
     volumes:
       # The module itself, read-only: render.js and the prompts.  A directory,
       # never a single file, so a `git pull` here reaches the container.
@@ -119,6 +126,33 @@ services:
     depends_on:
       testbench-mongo:
         condition: service_healthy
+      # LibreChat connects to a declared server once, at boot.
+      testbench-pricing:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # The pricing service (pricing/): the cost report's math as MCP tools, for
+  # the pricing mode.  No secrets, no model calls, no identity, nothing written
+  # to disk, so the root is read-only and every capability is dropped.  No port
+  # is published: the chat reaches it as testbench-pricing:8080/mcp, and the
+  # edge serves its /report/ page only where the box's testbench.caddy routes
+  # it (TESTBENCH_PRICING_REPORT_URL is then that page, for the tools to link).
+  testbench-pricing:
+    profiles: ["testbench"]
+    build: ./testbench/pricing
+    environment:
+      PRICING_REPORT_URL: ${TESTBENCH_PRICING_REPORT_URL:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

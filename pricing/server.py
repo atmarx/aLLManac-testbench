@@ -116,9 +116,10 @@ def _usage(report, months, cached_share, mode_overrides):
 
 def _loop(pages, tokens_per_page, thinking_tokens, answer_tokens, model):
     _counts(pages, tokens_per_page, thinking_tokens, answer_tokens)
-    kw = {"model": model} if model else {}
-    return _call(pricing.price_agent_loop, pages, tokens_per_page, thinking_tokens,
-                 answer_tokens, **kw)
+    # Only what the model gave: a size it left out takes pricing's own default.
+    given = {"thinking_tokens": thinking_tokens, "answer_tokens": answer_tokens, "model": model}
+    kw = {k: v for k, v in given.items() if v is not None and v != ""}
+    return _call(pricing.price_agent_loop, pages, tokens_per_page, **kw)
 
 
 @mcp.tool(description=_words("price_prompt"), annotations=READ_ONLY)
@@ -136,8 +137,8 @@ def price_usage(report: str, months: float | None = None, cached_share: float | 
 
 
 @mcp.tool(description=_words("price_agent_loop"), annotations=READ_ONLY)
-def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int = 0,
-                     answer_tokens: int = 0, model: str | None = None) -> dict:
+def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int | None = None,
+                     answer_tokens: int | None = None, model: str | None = None) -> dict:
     return _loop(pages, tokens_per_page, thinking_tokens, answer_tokens, model)
 
 
@@ -150,8 +151,8 @@ def findings(topic: str | None = None) -> dict:
 def report(sections: list[str] | None = None, usage_report: str | None = None,
            months: float | None = None, cached_share: float | None = None,
            mode_overrides: dict[str, str] | None = None, loop_pages: int | None = None,
-           loop_tokens_per_page: int | None = None, loop_thinking_tokens: int = 0,
-           loop_answer_tokens: int = 0, loop_model: str | None = None) -> str:
+           loop_tokens_per_page: int | None = None, loop_thinking_tokens: int | None = None,
+           loop_answer_tokens: int | None = None, loop_model: str | None = None) -> str:
     known = getattr(pricing, "SECTIONS", None)
     if known and sections:
         unknown = [s for s in sections if s not in known]

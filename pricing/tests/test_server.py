@@ -140,6 +140,20 @@ def test_an_agent_loop_defaults_to_pricings_model(server):
     assert r.is_error and "must be sol or astra" in text(r)
 
 
+def test_a_loop_size_left_out_takes_pricings_default(server, monkeypatch):
+    seen = {}
+
+    def spy(pages, tokens_per_page, **kw):
+        seen.update(kw)
+        return {"ok": True}
+    monkeypatch.setattr(server.pricing, "price_agent_loop", spy)
+    body(call(server, "price_agent_loop", pages=5, tokens_per_page=3000))
+    assert seen == {}
+    body(call(server, "price_agent_loop", pages=5, tokens_per_page=3000, thinking_tokens=900,
+              answer_tokens=0, model="sol"))
+    assert seen == {"thinking_tokens": 900, "answer_tokens": 0, "model": "sol"}
+
+
 def test_findings_list_their_topics_by_default_and_answer_one(server):
     assert body(call(server, "findings"))["topics"] == server.pricing.TOPICS
     assert body(call(server, "findings", topic="all")) == json.loads(json.dumps(server.pricing.FINDINGS))
@@ -157,7 +171,7 @@ def test_the_report_builds_its_usage_and_loop_sections_from_their_inputs(server)
     got = text(call(server, "report", sections=["usage", "agent_loop"], usage_report=ROWS,
                     loop_pages=5, loop_tokens_per_page=3000))
     usage = server.pricing.price_usage(ROWS)
-    loop = server.pricing.price_agent_loop(5, 3000, 0, 0)
+    loop = server.pricing.price_agent_loop(5, 3000)
     assert got.startswith(server.pricing.report(["usage", "agent_loop"], usage, loop).rstrip())
 
 

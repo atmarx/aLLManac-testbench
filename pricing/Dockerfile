@@ -1,0 +1,13 @@
+# The testbench's pricing service: the price report's math as MCP tools.
+# No secrets, no model calls, nothing written to disk (server.py).
+# Pinned like everything else; the same base as the platform's usage-mcp.
+FROM python:3.12-slim@sha256:dddfd7e07f9d15aeeca61529320492139d21cac7f0070c00609243e51e4e0016
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+# Whatever pricing's build leaves here: the math, its findings and the page.
+COPY *.py *.json *.html ./
+RUN useradd -r -u 10001 svc
+USER svc
+EXPOSE 8080
+CMD ["python", "server.py"]

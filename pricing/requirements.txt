@@ -1,0 +1,3 @@
+# Pinned like everything else, and the same fastmcp pin as the platform's
+# own MCP servers (usage-mcp, intake).  pricing.py itself needs nothing.
+fastmcp==3.2.4

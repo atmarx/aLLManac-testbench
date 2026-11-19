@@ -207,8 +207,9 @@ def per_prompt(tier: str, which: str, cache: float, tok=None, rt=None) -> float:
 
 def price_prompt(mode: str, input_tokens: int | None = None, output_tokens: int | None = None, cached_share: float = 0.0) -> dict:
     """One prompt of one mode, Edu against the API.  Token counts default to the measured average."""
+    mode = (mode or "").strip().lower()
     if mode not in TIERS:
-        raise ValueError(f"mode must be one of {', '.join(TIERS)}")
+        raise ValueError(f"There's no mode called {mode}.  The modes are instant, mini, thinking and pro.")
     tok = tokens()
     if input_tokens is not None:
         tok[mode]["ai"] = int(input_tokens)
@@ -218,7 +219,7 @@ def price_prompt(mode: str, input_tokens: int | None = None, output_tokens: int 
     api = per_prompt(mode, "avg", cache, tok)
     edu = tok[mode]["edu"]
     r = rates()[MODEL_OF[mode]]
-    return {"mode": NAMES[mode], "model": FINDINGS["rates"]["models"][MODEL_OF[mode]],
+    return {"mode": mode, "mode_name": NAMES[mode], "model": FINDINGS["rates"]["models"][MODEL_OF[mode]],
             "input_tokens": tok[mode]["ai"], "output_tokens": tok[mode]["ao"], "cached_share": cache,
             "api_usd": api, "edu_usd": edu, "edu_multiple": (edu / api) if edu and api else None,
             # input tokens at which this one prompt costs what Edu charges
@@ -274,7 +275,7 @@ def price_usage(text: str, months: float | None = None, cached_share: float = 0.
     top_n = max(1, math.ceil(len(plist) / 10)) if plist else 0
     dearer = [x for x in plist if x["a1"] > x["edu"]]
     free_only = tier["instant"] + tier["mini"]
-    return {
+    res = {
         "shape": p["shape"], "people": len(plist), "models": {m: {"prompts": n, "mode": mapping[m]} for m, n in sorted(models.items(), key=lambda x: -x[1])},
         "skipped_rows": p["skipped"], "left_out_prompts": left, "months": months, "cached_share": cache,
         "totals": totals, "per_month": {s: v / months for s, v in totals.items()},
@@ -288,14 +289,18 @@ def price_usage(text: str, months: float | None = None, cached_share: float = 0.
         "bill": p["bill"],
         "assumptions": {"tokens": tok, "rates": rt, "rates_as_of": FINDINGS["rates"]["source"], "mini": FINDINGS["edu"]["mini"]},
     }
+    res["markdown"] = report(["usage"], usage=res)
+    return res
 
 
-def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int, answer_tokens: int, model: str = "astra") -> dict:
+def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int = 0, answer_tokens: int = 0, model: str | None = "astra") -> dict:
     """One prompt that reads `pages` search results one at a time, re-reading the conversation so far
     (cached) at each step, then thinks and answers.  Against the Edu message it replaces: Pro for
     Astra, Thinking for Sol."""
-    if model not in ("sol", "astra"):
-        raise ValueError("model must be sol or astra")
+    m = (model or "astra").lower()
+    model = "astra" if "astra" in m or m == "pro" else "sol" if "sol" in m or m == "thinking" else None
+    if not model:
+        raise ValueError("model must be sol or astra (gpt-6.2-sol or gpt-6.2-astra)")
     r = rates()[model]
     base = FINDINGS["agent_loop"]["base_tokens"]
     edu = FINDINGS["edu"]["per_message_usd"]["pro" if model == "astra" else "thinking"]
@@ -305,19 +310,25 @@ def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int, ans
     out = int(thinking_tokens) + int(answer_tokens)
     c = {"reading_new": fresh * r["i"] / 1e6, "rereading_cached": reread * r["c"] / 1e6, "thinking_and_answer": out * r["o"] / 1e6}
     total = sum(c.values())
-    return {"model": FINDINGS["rates"]["models"][model], "tokens": {"reading_new": fresh, "rereading_cached": reread, "thinking_and_answer": out},
+    res = {"model": FINDINGS["rates"]["models"][model], "tokens": {"reading_new": fresh, "rereading_cached": reread, "thinking_and_answer": out},
             "usd": c, "total_usd": total, "edu_usd": edu, "edu_is_cheaper": total >= edu,
             "largest_context": fresh, "past_long_context_threshold": fresh > 272000,
             "note": "Above 272,000 tokens in one request, long-context rates apply; this does not price them."}
+    res["markdown"] = report(["agent_loop"], loop=res)
+    return res
 
 
 TOPICS = ["rates", "edu", "measured", "time_questions", "brisbane", "caching", "agent_loop"]
+ALIASES = {"cache": "caching", "date": "time_questions", "time": "time_questions", "billing": "edu", "prices": "rates", "loop": "agent_loop"}
 
 
 def findings(topic: str = "all") -> dict:
-    """The benchmark's measured findings, dated.  topic: one of TOPICS, or 'all'."""
-    if topic in ("all", "", None):
+    """The benchmark's measured findings, dated.  topic: one of TOPICS, or 'all'; none lists the topics."""
+    if topic in (None, ""):
+        return {"as_of": FINDINGS["as_of"], "topics": TOPICS}
+    if topic == "all":
         return FINDINGS
+    topic = ALIASES.get(topic, topic)
     if topic not in FINDINGS:
         raise ValueError(f"topic must be one of {', '.join(TOPICS)}, or all")
     return {"as_of": FINDINGS["as_of"], topic: FINDINGS[topic]}

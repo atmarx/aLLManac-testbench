@@ -95,6 +95,23 @@ class Loop(unittest.TestCase):
         self.assertAlmostEqual(L["total_usd"], (4300 * 2 + 6900 * 0.10 + 1000 * 10) / 1e6)
 
 
+class Interface(unittest.TestCase):
+    """What server.py passes in."""
+    def test_findings_with_no_topic_lists_them(self):
+        self.assertEqual(P.findings(None)["topics"], P.TOPICS)
+        self.assertIn("measured", P.findings("measured"))
+
+    def test_loop_takes_a_model_name_or_none(self):
+        self.assertEqual(P.price_agent_loop(2, 100, model=None)["model"], "gpt-6.2-astra")
+        self.assertEqual(P.price_agent_loop(2, 100, model="gpt-6.2-sol")["model"], "gpt-6.2-sol")
+        with self.assertRaises(ValueError):
+            P.price_agent_loop(2, 100, model="turbo")
+
+    def test_results_carry_markdown(self):
+        self.assertIn("| Mini |", P.price_usage(SIMPLE)["markdown"])
+        self.assertIn("Re-reading", P.price_agent_loop(2, 100)["markdown"])
+
+
 class Report(unittest.TestCase):
     def test_sections(self):
         md = P.report(["per_question", "time_and_date", "brisbane", "caching", "edu_billing"])

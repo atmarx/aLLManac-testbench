@@ -6,7 +6,7 @@ What a prompt, a usage report or an agent loop costs on ChatGPT Edu's credits an
 |---|---|---|
 | `pricing.py` | All the math, standard library only: rates, the per-mode token assumptions, reading the three report shapes, Edu against the API, break-even, the agent-loop calculator, the report as markdown, and the tool descriptions people see | pedagogy |
 | `findings.json` | The measured findings, dated.  Written by the benchmark's report build; never edited by hand | pedagogy |
-| `static/report.html` | The full report, with its in-browser calculator.  Also a build output | pedagogy |
+| `report.html` | The full report, with its in-browser calculator.  Also a build output | pedagogy |
 | `test_pricing.py` | Holds `pricing.py` to the numbers the report page shows | pedagogy |
 | `server.py`, `Dockerfile` | The MCP server: thin wrappers over `pricing.py`, and `/report/` | MCP servers |
 

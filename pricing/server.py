@@ -9,15 +9,11 @@ What it does not have, so nothing here needs guarding: no secrets, no gateway
 key, no model calls, no identity headers, nothing written to disk.  A pasted
 usage report is parsed in memory and dropped when the call returns.
 
-The interface it expects from pricing.py:
-
-    price_prompt(mode, input_tokens, output_tokens, cached_share) -> dict
-    price_usage(report, months, cached_share, mode_overrides) -> dict
-    price_agent_loop(pages, tokens_per_page, thinking_tokens,
-                     answer_tokens, model) -> dict
-    findings(topic) -> dict          # topic None: what topics there are
-    report(sections) -> str          # markdown; sections None: all of them
-    DESCRIPTIONS: dict[str, str]     # tool name -> its description
+What it uses from pricing.py: price_prompt, price_usage, price_agent_loop,
+findings, report (given price_usage's and price_agent_loop's results for its
+usage and agent_loop sections), and DESCRIPTIONS, one per tool.  A tool's
+defaults are pricing's own: an argument the model leaves out is passed as
+None or not at all, never as a second opinion.
 
 A ValueError raised there is a reader's mistake, and its message is shown to
 them as it stands.  Anything else is masked (mask_error_details).
@@ -75,9 +71,9 @@ def _words(name: str) -> str:
     return text
 
 
-def _call(fn, *args):
+def _call(fn, *args, **kw):
     try:
-        return fn(*args)
+        return fn(*args, **kw)
     except ValueError as e:
         raise ToolError(str(e)) from None
 
@@ -91,19 +87,17 @@ def _with_link(result):
     return result
 
 
-@mcp.tool(description=_words("price_prompt"), annotations=READ_ONLY)
-def price_prompt(mode: str, input_tokens: int, output_tokens: int,
-                 cached_share: float = 0.0) -> dict:
-    if input_tokens < 0 or output_tokens < 0:
-        raise ToolError("Token counts can't be negative.")
-    if not 0.0 <= cached_share <= 1.0:
+def _share(cached_share):
+    if cached_share is not None and not 0.0 <= cached_share <= 1.0:
         raise ToolError("cached_share is a fraction of the input, from 0 to 1.")
-    return _call(pricing.price_prompt, mode, input_tokens, output_tokens, cached_share)
 
 
-@mcp.tool(description=_words("price_usage"), annotations=READ_ONLY)
-def price_usage(report: str, months: float = 1.0, cached_share: float = 0.0,
-                mode_overrides: dict[str, str] | None = None) -> dict:
+def _counts(*values):
+    if any(v is not None and v < 0 for v in values):
+        raise ToolError("Pages and token counts can't be negative.")
+
+
+def _usage(report, months, cached_share, mode_overrides):
     size = len(report.encode("utf-8"))
     if size > REPORT_MAX_BYTES:
         where = f" at {REPORT_URL}" if REPORT_URL else ""
@@ -111,21 +105,40 @@ def price_usage(report: str, months: float = 1.0, cached_share: float = 0.0,
             f"That report is {size // 1000} KB, over the {REPORT_MAX_BYTES // 1000} KB this tool "
             f"takes.  Open the full report{where} and paste it into its calculator, which reads "
             "it in your browser.")
-    if months <= 0:
+    if months is not None and months <= 0:
         raise ToolError("months has to be more than zero.")
-    if not 0.0 <= cached_share <= 1.0:
-        raise ToolError("cached_share is a fraction of the input, from 0 to 1.")
-    return _with_link(_call(pricing.price_usage, report, months, cached_share,
-                            mode_overrides or {}))
+    _share(cached_share)
+    kw = {"months": months, "mode_overrides": mode_overrides or None}
+    if cached_share is not None:
+        kw["cached_share"] = cached_share
+    return _call(pricing.price_usage, report, **kw)
+
+
+def _loop(pages, tokens_per_page, thinking_tokens, answer_tokens, model):
+    _counts(pages, tokens_per_page, thinking_tokens, answer_tokens)
+    kw = {"model": model} if model else {}
+    return _call(pricing.price_agent_loop, pages, tokens_per_page, thinking_tokens,
+                 answer_tokens, **kw)
+
+
+@mcp.tool(description=_words("price_prompt"), annotations=READ_ONLY)
+def price_prompt(mode: str, input_tokens: int | None = None, output_tokens: int | None = None,
+                 cached_share: float = 0.0) -> dict:
+    _counts(input_tokens, output_tokens)
+    _share(cached_share)
+    return _call(pricing.price_prompt, mode, input_tokens, output_tokens, cached_share)
+
+
+@mcp.tool(description=_words("price_usage"), annotations=READ_ONLY)
+def price_usage(report: str, months: float | None = None, cached_share: float | None = None,
+                mode_overrides: dict[str, str] | None = None) -> dict:
+    return _with_link(_usage(report, months, cached_share, mode_overrides))
 
 
 @mcp.tool(description=_words("price_agent_loop"), annotations=READ_ONLY)
 def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int = 0,
                      answer_tokens: int = 0, model: str | None = None) -> dict:
-    if min(pages, tokens_per_page, thinking_tokens, answer_tokens) < 0:
-        raise ToolError("Pages and token counts can't be negative.")
-    return _call(pricing.price_agent_loop, pages, tokens_per_page, thinking_tokens,
-                 answer_tokens, model)
+    return _loop(pages, tokens_per_page, thinking_tokens, answer_tokens, model)
 
 
 @mcp.tool(description=_words("findings"), annotations=READ_ONLY)
@@ -134,8 +147,25 @@ def findings(topic: str | None = None) -> dict:
 
 
 @mcp.tool(description=_words("report"), annotations=READ_ONLY)
-def report(sections: list[str] | None = None) -> str:
-    return _with_link(_call(pricing.report, sections))
+def report(sections: list[str] | None = None, usage_report: str | None = None,
+           months: float | None = None, cached_share: float | None = None,
+           mode_overrides: dict[str, str] | None = None, loop_pages: int | None = None,
+           loop_tokens_per_page: int | None = None, loop_thinking_tokens: int = 0,
+           loop_answer_tokens: int = 0, loop_model: str | None = None) -> str:
+    known = getattr(pricing, "SECTIONS", None)
+    if known and sections:
+        unknown = [s for s in sections if s not in known]
+        if unknown:
+            raise ToolError(f"There's no section called {', '.join(unknown)}.  "
+                            f"The sections are {', '.join(known)}.")
+    usage = _usage(usage_report, months, cached_share, mode_overrides) if usage_report else None
+    loop = None
+    if loop_pages is not None or loop_tokens_per_page is not None:
+        if loop_pages is None or loop_tokens_per_page is None:
+            raise ToolError("An agent loop needs both loop_pages and loop_tokens_per_page.")
+        loop = _loop(loop_pages, loop_tokens_per_page, loop_thinking_tokens,
+                     loop_answer_tokens, loop_model)
+    return _with_link(_call(pricing.report, sections, usage, loop))
 
 
 @mcp.custom_route("/report/", methods=["GET"])

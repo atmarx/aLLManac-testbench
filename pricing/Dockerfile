@@ -5,8 +5,8 @@ FROM python:3.12-slim@sha256:dddfd7e07f9d15aeeca61529320492139d21cac7f0070c00609
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-# Whatever pricing's build leaves here: the math, its findings and the page.
-COPY *.py *.json *.html ./
+# The math, its findings and the page (README.md says whose each is).
+COPY pricing.py findings.json report.html server.py ./
 RUN useradd -r -u 10001 svc
 USER svc
 EXPOSE 8080

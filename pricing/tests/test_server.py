@@ -1,18 +1,15 @@
-"""The wrapper, against a stand-in pricing module.
+"""The wrapper, against the real pricing.py.
 
-What's tested here is server.py's own part: arguments refused in words, the
-size cap, a ValueError shown as it stands and anything else masked, the link,
-the hosted page and its headers.  The math is pricing.py's, and so are its
-tests.  When the real pricing.py is beside this file, set PRICING_REAL=1 to
-run these against it instead.
+What's tested here is server.py's own part: pricing's defaults left alone,
+arguments refused in words, the size cap, a ValueError shown as it stands and
+anything else masked, the report's usage and loop sections, the link, and the
+hosted page and its headers.  The math itself is test_pricing.py's.
 """
 
 import asyncio
 import importlib
 import json
-import os
 import sys
-import types
 from pathlib import Path
 
 import pytest
@@ -21,40 +18,18 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
 TOOLS = ["price_prompt", "price_usage", "price_agent_loop", "findings", "report"]
-
-
-def stand_in():
-    m = types.ModuleType("pricing")
-    m.DESCRIPTIONS = {t: f"Words for {t}." for t in TOOLS}
-
-    def price_prompt(mode, i, o, c):
-        if mode not in ("instant", "mini", "thinking", "pro"):
-            raise ValueError(f"There's no mode called {mode}.")
-        return {"mode": mode, "api_usd": (i * (1 - c) * 2 + i * c * 0.1 + o * 10) / 1e6}
-
-    def price_usage(report, months, c, overrides):
-        if "boom" in report:
-            raise RuntimeError("secret internals /etc/whatever")
-        return {"people": report.count("\n"), "months": months, "overrides": overrides}
-
-    m.price_prompt = price_prompt
-    m.price_usage = price_usage
-    m.price_agent_loop = lambda p, t, th, a, model: {"usd": p * t / 1e6, "model": model}
-    m.findings = lambda topic: {"topics": ["date", "cache"]} if topic is None else {"topic": topic}
-    m.report = lambda sections: "| a | b |\n|---|---|\n| 1 | 2 |\n"
-    return m
+LINK = "https://testbench.example.edu/pricing/report/"
+# Two people, in the simple person,model,count shape.
+ROWS = "email,model,count\na@example.edu,gpt-6.2-thinking,40\nb@example.edu,gpt-6.2-instant,100\n"
 
 
 @pytest.fixture
-def server(monkeypatch, tmp_path):
-    if not os.environ.get("PRICING_REAL"):
-        monkeypatch.setitem(sys.modules, "pricing", stand_in())
-    page = tmp_path / "report.html"
-    page.write_text("<html><body>the page</body></html>")
-    monkeypatch.setenv("PRICING_REPORT_PAGE", str(page))
-    monkeypatch.setenv("PRICING_REPORT_URL", "https://testbench.example.edu/pricing/report/")
+def server(monkeypatch):
+    monkeypatch.setenv("PRICING_REPORT_URL", LINK)
     monkeypatch.setenv("PRICING_REPORT_MAX_BYTES", "1000")
-    sys.modules.pop("server", None)
+    monkeypatch.delenv("PRICING_REPORT_PAGE", raising=False)
+    for m in ("server", "pricing"):
+        sys.modules.pop(m, None)
     return importlib.import_module("server")
 
 
@@ -71,7 +46,12 @@ def text(result):
     return "".join(getattr(b, "text", "") for b in result.content)
 
 
-def test_every_tool_is_listed_read_only_with_its_words(server):
+def body(result):
+    assert not result.is_error, text(result)
+    return json.loads(text(result))
+
+
+def test_every_tool_is_listed_read_only_with_pricings_words(server):
     from fastmcp import Client
 
     async def go():
@@ -86,23 +66,28 @@ def test_every_tool_is_listed_read_only_with_its_words(server):
 
 
 def test_a_missing_description_stops_the_server(monkeypatch):
-    m = stand_in()
-    del m.DESCRIPTIONS["findings"]
-    monkeypatch.setitem(sys.modules, "pricing", m)
-    sys.modules.pop("server", None)
+    for m in ("server", "pricing"):
+        sys.modules.pop(m, None)
+    pricing = importlib.import_module("pricing")
+    monkeypatch.delitem(pricing.DESCRIPTIONS, "findings")
     with pytest.raises(RuntimeError, match="findings"):
         importlib.import_module("server")
+    sys.modules.pop("server", None)
 
 
-def test_a_prompt_is_priced(server):
-    r = call(server, "price_prompt", mode="thinking", input_tokens=1000, output_tokens=100)
-    assert not r.is_error
-    assert json.loads(text(r))["mode"] == "thinking"
+def test_a_prompt_with_no_counts_is_priced_at_pricings_measured_average(server):
+    got = body(call(server, "price_prompt", mode="thinking"))
+    assert got == json.loads(json.dumps(server.pricing.price_prompt("thinking")))
+
+
+def test_a_prompt_with_counts_is_priced_with_them(server):
+    got = body(call(server, "price_prompt", mode="pro", input_tokens=5000, output_tokens=800))
+    assert got["input_tokens"] == 5000 and got["output_tokens"] == 800
 
 
 @pytest.mark.parametrize("args, words", [
-    ({"input_tokens": -1, "output_tokens": 1}, "negative"),
-    ({"input_tokens": 1, "output_tokens": 1, "cached_share": 1.5}, "from 0 to 1"),
+    ({"input_tokens": -1}, "negative"),
+    ({"cached_share": 1.5}, "from 0 to 1"),
 ])
 def test_bad_prompt_arguments_are_refused_in_words(server, args, words):
     r = call(server, "price_prompt", mode="pro", **args)
@@ -110,56 +95,85 @@ def test_bad_prompt_arguments_are_refused_in_words(server, args, words):
 
 
 def test_a_value_error_reaches_the_reader_as_written(server):
-    r = call(server, "price_prompt", mode="turbo", input_tokens=1, output_tokens=1)
+    r = call(server, "price_prompt", mode="turbo")
     assert r.is_error and "There's no mode called turbo." in text(r)
 
 
-def test_anything_else_is_masked(server):
-    r = call(server, "price_usage", report="a\nboom\n")
-    assert r.is_error
-    assert "/etc/whatever" not in text(r) and "secret" not in text(r)
+def test_anything_else_is_masked(server, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("internals at /etc/whatever")
+    monkeypatch.setattr(server.pricing, "price_usage", boom)
+    r = call(server, "price_usage", report=ROWS)
+    assert r.is_error and "/etc/whatever" not in text(r)
 
 
 def test_a_report_over_the_cap_is_sent_to_the_page(server):
     r = call(server, "price_usage", report="x" * 1001)
-    assert r.is_error
-    assert "over the 1 KB" in text(r)
-    assert "https://testbench.example.edu/pricing/report/" in text(r)
+    assert r.is_error and "over the 1 KB" in text(r) and LINK in text(r)
 
 
-def test_a_report_under_the_cap_is_priced_and_linked(server):
-    r = call(server, "price_usage", report="a,b,3\nc,d,4\n", months=3, mode_overrides={"m": "pro"})
-    body = json.loads(text(r))
-    assert body["people"] == 2 and body["months"] == 3 and body["overrides"] == {"m": "pro"}
-    assert body["full_report"] == "https://testbench.example.edu/pricing/report/"
+def test_a_usage_report_keeps_pricings_defaults_and_carries_the_link(server):
+    got = body(call(server, "price_usage", report=ROWS))
+    want = json.loads(json.dumps(server.pricing.price_usage(ROWS)))
+    assert got.pop("full_report") == LINK
+    assert got == want
+    assert got["people"] == 2 and got["months"] == 12 and got["cached_share"] == 0.5
+
+
+def test_a_usage_report_takes_the_readers_choices(server):
+    got = body(call(server, "price_usage", report=ROWS, months=3, cached_share=0,
+                    mode_overrides={"gpt-6.2-instant": "pro"}))
+    assert got["months"] == 3 and got["cached_share"] == 0
+    assert got["models"]["gpt-6.2-instant"]["mode"] == "pro"
 
 
 def test_months_must_be_positive(server):
-    r = call(server, "price_usage", report="a", months=0)
+    r = call(server, "price_usage", report=ROWS, months=0)
     assert r.is_error and "more than zero" in text(r)
 
 
-def test_the_markdown_report_ends_with_the_link(server):
-    r = call(server, "report")
-    assert text(r).startswith("| a | b |")
-    assert text(r).rstrip().endswith("https://testbench.example.edu/pricing/report/")
+def test_an_agent_loop_defaults_to_pricings_model(server):
+    got = body(call(server, "price_agent_loop", pages=5, tokens_per_page=3000))
+    assert got["model"] == server.pricing.FINDINGS["rates"]["models"]["astra"]
+    assert call(server, "price_agent_loop", pages=-1, tokens_per_page=1).is_error
+    r = call(server, "price_agent_loop", pages=1, tokens_per_page=1, model="luna")
+    assert r.is_error and "must be sol or astra" in text(r)
+
+
+def test_findings_list_their_topics_by_default_and_answer_one(server):
+    assert body(call(server, "findings"))["topics"] == server.pricing.TOPICS
+    assert body(call(server, "findings", topic="all")) == json.loads(json.dumps(server.pricing.FINDINGS))
+    assert "caching" in body(call(server, "findings", topic="caching"))
+    assert call(server, "findings", topic="weather").is_error
+
+
+def test_the_report_by_default_is_pricings_with_the_link(server):
+    got = text(call(server, "report"))
+    assert got.startswith(server.pricing.report().rstrip())
+    assert got.rstrip().endswith(LINK)
+
+
+def test_the_report_builds_its_usage_and_loop_sections_from_their_inputs(server):
+    got = text(call(server, "report", sections=["usage", "agent_loop"], usage_report=ROWS,
+                    loop_pages=5, loop_tokens_per_page=3000))
+    usage = server.pricing.price_usage(ROWS)
+    loop = server.pricing.price_agent_loop(5, 3000, 0, 0)
+    assert got.startswith(server.pricing.report(["usage", "agent_loop"], usage, loop).rstrip())
+
+
+def test_the_report_refuses_what_it_cant_build(server):
+    r = call(server, "report", sections=["weather"])
+    assert r.is_error and "no section called weather" in text(r)
+    r = call(server, "report", sections=["agent_loop"], loop_pages=3)
+    assert r.is_error and "both loop_pages and loop_tokens_per_page" in text(r)
+    r = call(server, "report", sections=["usage"], usage_report="x" * 1001)
+    assert r.is_error and "over the 1 KB" in text(r)
 
 
 def test_no_link_when_no_address_is_set(server, monkeypatch):
     monkeypatch.setattr(server, "REPORT_URL", "")
     assert "full report" not in text(call(server, "report"))
-    assert "full_report" not in json.loads(text(call(server, "price_usage", report="a\n")))
-
-
-def test_findings_lists_topics_and_answers_one(server):
-    assert "topics" in json.loads(text(call(server, "findings")))
-    assert json.loads(text(call(server, "findings", topic="cache")))["topic"] == "cache"
-
-
-def test_agent_loop(server):
-    r = call(server, "price_agent_loop", pages=10, tokens_per_page=1000, model="gpt-6.2-sol")
-    assert json.loads(text(r))["model"] == "gpt-6.2-sol"
-    assert call(server, "price_agent_loop", pages=-1, tokens_per_page=1).is_error
+    assert "full_report" not in body(call(server, "price_usage", report=ROWS))
 
 
 def _get(server, path):
@@ -171,7 +185,7 @@ def _get(server, path):
 @pytest.mark.parametrize("path", ["/report/", "/report"])
 def test_the_page_is_served_and_cannot_send_anything(server, path):
     r = _get(server, path)
-    assert r.status_code == 200 and "the page" in r.text
+    assert r.status_code == 200 and r.content == (HERE / "report.html").read_bytes()
     csp = r.headers["content-security-policy"]
     assert "connect-src 'none'" in csp and "form-action 'none'" in csp
     assert r.headers["x-content-type-options"] == "nosniff"

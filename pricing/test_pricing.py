@@ -1,0 +1,126 @@
+"""Hold pricing.py to the report's own calculator.
+
+    python3 -I test_pricing.py      (no pytest needed)
+
+The fixtures below are made up.  To also check the real sample reports against the numbers the
+report page showed for them, point PRICING_SAMPLES at the folder holding model-to-message.txt
+and anon-use.csv; those files stay out of the repo.
+"""
+import os
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import pricing as P  # noqa: E402
+
+MESSAGE_REPORT = (
+    "email,model_to_messages,gpt_messages,tool_to_messages\n"
+    "a@example.edu,\"{'gpt-6-instant': 100, 'gpt-5.6-reasoning': 10, 'gpt-5.6-reasoning-pro': 2, 'gpt-5.6-reasoning-mini': 20}\",0,\"{'Search': 7}\"\n"
+    "b@example.edu,\"{'gpt-6-instant': 50}\",0,\"{}\"\n")
+SIMPLE = "email,model,prompts\na@example.edu,GPT-6.2 Thinking,10\na@example.edu,GPT-6.2 Pro,2\nb@example.edu,GPT-6.2 Instant,50\n"
+TAB = "a@example.edu\tGPT-6.2 Thinking\t10\n"
+BILL = (
+    "date_partition,account_id,account_user_id,email,name,public_id,usage_type,usage_credits,usage_quantity,usage_units\n"
+    "2026-11-01,x,u1,a@example.edu,A,p1,chat.completion.5.reasoning,100,10,counts\n"
+    "2026-11-02,x,u1,a@example.edu,A,p1,chat.completion.5.pro,100,2,counts\n"
+    "2026-11-02,x,u2,b@example.edu,B,p2,api.gpt_6_1_sol_text_input_v_1,50,1000000,tokens\n"
+    "2026-11-03,x,u2,b@example.edu,B,p2,api.gpt_image_2_2026_04_21_text_input_v_1,5,40000,tokens\n")
+
+
+class Guess(unittest.TestCase):
+    def test_modes(self):
+        for name, mode in [("gpt-5.6-reasoning-pro", "pro"), ("gpt-6.2-astra", "pro"), ("gpt-5.6-reasoning-mini", "mini"),
+                           ("gpt-5.6-reasoning", "thinking"), ("GPT-6.2 Thinking", "thinking"), ("gpt-6-instant", "instant"),
+                           ("gpt-5.3", "instant"), ("unknown", "unknown"), ("other", "unknown"),
+                           ("chat.completion.5.reasoning", "thinking"), ("chat.completion.5.pro", "pro")]:
+            self.assertEqual(P.guess(name), mode, name)
+
+
+class Parse(unittest.TestCase):
+    def test_message_report(self):
+        p = P.parse(MESSAGE_REPORT)
+        self.assertEqual(len(p["rows"]), 5)
+        self.assertEqual(p["tools"], {"Search": 7})
+        self.assertEqual({r["who"] for r in p["rows"]}, {"a@example.edu", "b@example.edu"})
+
+    def test_simple_and_tab(self):
+        self.assertEqual(len(P.parse(SIMPLE)["rows"]), 3)
+        self.assertEqual(P.parse(TAB)["rows"], [{"who": "a@example.edu", "model": "GPT-6.2 Thinking", "n": 10.0}])
+
+    def test_bill(self):
+        p = P.parse(BILL)
+        self.assertEqual(len(p["rows"]), 2)
+        b = p["bill"]
+        self.assertAlmostEqual(b["chat_usd"], 8.0)
+        self.assertAlmostEqual(b["token_usd"], 2.0)       # 50 credits, image tokens excluded
+        self.assertAlmostEqual(b["other_usd"], 0.2)
+        self.assertEqual(b["token_people"], 1)
+        self.assertFalse(b["has_instant"])
+        self.assertEqual(p["days"], 3)
+
+
+class Usage(unittest.TestCase):
+    def test_edu_side(self):
+        u = P.price_usage(MESSAGE_REPORT)
+        self.assertEqual(u["months"], 12)
+        self.assertAlmostEqual(u["totals"]["edu"], 10 * 0.40 + 2 * 2.00)   # mini and Instant free
+        self.assertEqual(u["by_mode"]["mini"]["prompts"], 20)
+
+    def test_api_side_matches_hand_sum(self):
+        tok, rt = P.tokens(), P.rates()
+        u = P.price_usage(SIMPLE, cached_share=0.5)
+        want = sum(n * (tok[k]["ai"] * 0.5 * rt[P.MODEL_OF[k]]["i"] + tok[k]["ai"] * 0.5 * rt[P.MODEL_OF[k]]["c"]
+                        + tok[k]["ao"] * rt[P.MODEL_OF[k]]["o"]) / 1e6 for k, n in [("thinking", 10), ("pro", 2), ("instant", 50)])
+        self.assertAlmostEqual(u["totals"]["a1"], want)
+
+    def test_break_even_is_where_the_api_meets_edu(self):
+        u = P.price_usage(SIMPLE, cached_share=0.5)
+        tok = P.tokens()
+        for k in P.TIERS:
+            tok[k]["ai"] = u["break_even_input_tokens"]
+        again = P.price_usage(SIMPLE, cached_share=0.5, tok=tok)
+        self.assertAlmostEqual(again["totals"]["a1"], again["totals"]["edu"], places=6)
+
+    def test_overrides_and_bill_months(self):
+        u = P.price_usage(MESSAGE_REPORT, mode_overrides={"gpt-5.6-reasoning-mini": "thinking"})
+        self.assertAlmostEqual(u["totals"]["edu"], 30 * 0.40 + 2 * 2.00)
+        self.assertEqual(P.price_usage(BILL)["months"], 1)
+
+
+class Loop(unittest.TestCase):
+    def test_formula(self):
+        L = P.price_agent_loop(pages=3, tokens_per_page=1000, thinking_tokens=500, answer_tokens=500, model="sol")
+        self.assertEqual(L["tokens"], {"reading_new": 1300 + 3000, "rereading_cached": 3 * 1300 + 1000 * 3, "thinking_and_answer": 1000})
+        self.assertAlmostEqual(L["total_usd"], (4300 * 2 + 6900 * 0.10 + 1000 * 10) / 1e6)
+
+
+class Report(unittest.TestCase):
+    def test_sections(self):
+        md = P.report(["per_question", "time_and_date", "brisbane", "caching", "edu_billing"])
+        for h in ("What one question costs", "Does the system prompt change", "Brisbane", "repeated question", "How Edu bills"):
+            self.assertIn(h, md)
+        self.assertNotIn("—", md)   # no em dashes in reader-facing text
+        self.assertIn("Your usage", P.report(["usage"], usage=P.price_usage(SIMPLE)))
+
+
+SAMPLES = os.environ.get("PRICING_SAMPLES")
+
+
+@unittest.skipUnless(SAMPLES, "PRICING_SAMPLES not set")
+class SameAsThePage(unittest.TestCase):
+    """The numbers report.html showed for the two real samples on 2026-11-19."""
+    def test_message_sample(self):
+        u = P.price_usage(pathlib.Path(SAMPLES, "model-to-message.txt").read_text())
+        self.assertEqual((u["people"], round(u["totals"]["edu"]), round(u["totals"]["a1"]), round(u["totals"]["w1"]), round(u["break_even_input_tokens"])),
+                         (5, 564, 250, 11044, 5966))
+        self.assertEqual((u["people_dearer_on_api_at_average"], u["of_them_free_only"], u["people_dearer_on_api_at_ceiling"]), (3, 1, 5))
+
+    def test_bill_sample(self):
+        u = P.price_usage(pathlib.Path(SAMPLES, "anon-use.csv").read_text())
+        self.assertEqual((u["people"], round(u["totals"]["edu"], 2), round(u["totals"]["a1"], 2), round(u["break_even_input_tokens"])), (27, 554.8, 9.75, 385080))
+        self.assertEqual((round(u["bill"]["token_usd"]), u["bill"]["token_people"]), (532, 6))
+
+
+if __name__ == "__main__":
+    unittest.main()

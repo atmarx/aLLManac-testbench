@@ -1,0 +1,150 @@
+{
+ "as_of": "2026-11-19",
+ "rates": {
+  "source": "OpenAI list price, Standard tier, short context (under 272,000 tokens), checked 2026-11-18",
+  "usd_per_million": {
+   "sol": {
+    "input": 2.0,
+    "cached_input": 0.1,
+    "cache_write": 2.5,
+    "output": 10.0
+   },
+   "astra": {
+    "input": 8.0,
+    "cached_input": 0.4,
+    "cache_write": 10.0,
+    "output": 40.0
+   }
+  },
+  "models": {
+   "sol": "gpt-6.2-sol",
+   "astra": "gpt-6.2-astra"
+  }
+ },
+ "edu": {
+  "usd_per_credit": 0.04,
+  "per_message_usd": {
+   "instant": 0.0,
+   "mini": 0.0,
+   "thinking": 0.4,
+   "pro": 2.0
+  },
+  "per_message_credits": {
+   "instant": 0,
+   "mini": 0,
+   "thinking": 10,
+   "pro": 50
+  },
+  "token_billing": "Codex and other token-metered use is billed per token at exactly OpenAI's list price, at $0.04 a credit; the fast tier is twice that.",
+  "voice": "Voice is billed by duration: 1.25 credits ($0.05) a minute.",
+  "mini": "reasoning-mini models are understood to be billed as Instant (free); not yet confirmed by OpenAI."
+ },
+ "modes": {
+  "instant": {
+   "name": "Instant",
+   "model": "gpt-6.2-sol, low effort"
+  },
+  "thinking": {
+   "name": "Thinking",
+   "model": "gpt-6.2-sol, high effort"
+  },
+  "pro": {
+   "name": "Pro",
+   "model": "gpt-6.2-astra, high effort"
+  }
+ },
+ "measured": {
+  "what": "averages over 8 working questions, system prompt plus today's date, one run each",
+  "tokens_per_prompt": {
+   "instant": {
+    "in": 1128,
+    "out": 274
+   },
+   "thinking": {
+    "in": 1126,
+    "out": 597
+   },
+   "pro": {
+    "in": 1228,
+    "out": 646
+   }
+  },
+  "api_cost_per_prompt": {
+   "instant": {
+    "average": 0.00543,
+    "max": 0.00663
+   },
+   "thinking": {
+    "average": 0.0086,
+    "max": 0.01326
+   },
+   "pro": {
+    "average": 0.02788,
+    "max": 0.054
+   }
+  },
+  "edu_multiple": {
+   "instant": null,
+   "thinking": 47,
+   "pro": 72
+  }
+ },
+ "time_questions": {
+  "what": "four 'what time is it in' questions, API cost of all four, by condition",
+  "api_cost": {
+   "instant": {
+    "bare": 0.00179,
+    "system": 0.00923,
+    "system+date": 0.00928
+   },
+   "thinking": {
+    "bare": 0.0042,
+    "system": 0.01127,
+    "system+date": 0.01081
+   },
+   "pro": {
+    "bare": 0.01834,
+    "system": 0.02925,
+    "system+date": 0.02623
+   }
+  },
+  "edu_cost": {
+   "instant": 0.0,
+   "thinking": 1.6,
+   "pro": 8.0
+  },
+  "correct": {
+   "instant": {
+    "bare": "0 right \u00b7 3 no claim \u00b7 1 wrong (made up a date)",
+    "system": "0 right \u00b7 2 no claim \u00b7 2 wrong (summer time; made up a date)",
+    "system+date": "4 of 4 right"
+   },
+   "thinking": {
+    "bare": "0 right \u00b7 4 no claim",
+    "system": "0 right \u00b7 4 no claim",
+    "system+date": "4 of 4 right"
+   },
+   "pro": {
+    "bare": "0 right \u00b7 4 no claim",
+    "system": "0 right \u00b7 4 no claim",
+    "system+date": "4 of 4 right"
+   }
+  },
+  "lesson": "Put the date (not the time) at the end of the system prompt: every mode was right with it, and without it Instant guessed summer time or made up a date while Thinking and Pro declined to answer."
+ },
+ "brisbane": {
+  "question": "a four-city maintenance window including Brisbane",
+  "finding": "With the date, every answer used AEDT (UTC+11) for Sydney and AEST (UTC+10, no daylight saving) for Brisbane.",
+  "graded": "6 of 6 used standard time for Brisbane with the date given"
+ },
+ "caching": {
+  "floor_tokens": 1024,
+  "finding": "Prompts under 1,024 tokens never cache.  The Pro system prompt (1,068 tokens) was written once and then read at a twentieth of the input price.",
+  "date_not_datetime": "A time in the system prompt changes it every minute and breaks the cache; the date changes once a day.",
+  "coding_in_the_field": "On Edu's own bill, 95 to 98.5% of coding input was cache hits, output was about 0.4% of input, and cached re-reads were about 62% of the token cost."
+ },
+ "agent_loop": {
+  "base_tokens": 1300,
+  "model": "fresh = base + pages x tokens_per_page; reread = pages x base + tokens_per_page x pages x (pages - 1) / 2 (cached); output = thinking + answer"
+ }
+}

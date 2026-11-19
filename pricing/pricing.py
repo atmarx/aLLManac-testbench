@@ -1,0 +1,413 @@
+"""What a prompt, a usage report or an agent loop costs on ChatGPT Edu's credits and on the API.
+
+The one Python copy of the benchmark report's math.  The report's in-browser calculator does the
+same sums in JavaScript; test_pricing.py holds the two to the same answers.  Standard library only,
+so the MCP server (server.py) can import it without adding anything to its image.
+
+The measured numbers come from findings.json, written by the benchmark's report build.  Rates are
+dated there.  Nothing here reads a file but that one, holds state between calls or writes anything.
+"""
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+import re
+
+FINDINGS = json.loads((pathlib.Path(__file__).resolve().parent / "findings.json").read_text())
+
+TIERS = ["instant", "mini", "thinking", "pro"]
+NAMES = {"instant": "Instant", "mini": "Mini", "thinking": "Thinking", "pro": "Pro"}
+MODEL_OF = {"instant": "sol", "mini": "sol", "thinking": "sol", "pro": "astra"}
+CREDIT = FINDINGS["edu"]["usd_per_credit"]
+
+
+def rates() -> dict:
+    """USD per million tokens: i input, c cached input, o output.  A fresh copy, safe to change."""
+    r = FINDINGS["rates"]["usd_per_million"]
+    return {k: {"i": v["input"], "c": v["cached_input"], "o": v["output"]} for k, v in r.items()}
+
+
+def tokens() -> dict:
+    """Per-mode assumptions: average and worst input/output tokens, and Edu's price per prompt.
+
+    Averages are measured; Mini (reasoning-mini) sits halfway between Instant and Thinking, since it
+    reasons but less, and is free on Edu like Instant.  Worst case is a full 128,000-token context."""
+    m = FINDINGS["measured"]["tokens_per_prompt"]
+    edu = FINDINGS["edu"]["per_message_usd"]
+    mid = lambda a, b: round((a + b) / 2)
+    return {
+        "instant": {"ai": m["instant"]["in"], "ao": m["instant"]["out"], "wi": 128000, "wo": 4000, "edu": edu["instant"]},
+        "mini": {"ai": mid(m["instant"]["in"], m["thinking"]["in"]), "ao": mid(m["instant"]["out"], m["thinking"]["out"]),
+                 "wi": 128000, "wo": 10000, "edu": edu["mini"]},
+        "thinking": {"ai": m["thinking"]["in"], "ao": m["thinking"]["out"], "wi": 128000, "wo": 16000, "edu": edu["thinking"]},
+        "pro": {"ai": m["pro"]["in"], "ao": m["pro"]["out"], "wi": 128000, "wo": 16000, "edu": edu["pro"]},
+    }
+
+
+def guess(model: str) -> str:
+    """The mode a model name most likely is.  'unknown' is left out of every total."""
+    m = model.lower()
+    if re.search(r"\bpro\b|astra", m):
+        return "pro"
+    if re.search(r"mini|nano", m):
+        return "mini"
+    if re.search(r"think|reason|\bo[1-9]\b|o[1-9]-|deep", m):
+        return "thinking"
+    if re.search(r"instant|4o|auto|chat|sol|default|gpt", m):
+        return "instant"
+    return "unknown"
+
+
+# ---- reading a report ----------------------------------------------------------------------
+
+def split_line(line: str, d: str) -> list[str]:
+    out, cur, q, i = [], "", False, 0
+    while i < len(line):
+        ch = line[i]
+        if q:
+            if ch == '"' and i + 1 < len(line) and line[i + 1] == '"':
+                cur += '"'; i += 1
+            elif ch == '"':
+                q = False
+            else:
+                cur += ch
+        elif ch == '"':
+            q = True
+        elif ch == d:
+            out.append(cur); cur = ""
+        else:
+            cur += ch
+        i += 1
+    out.append(cur)
+    return [s.strip() for s in out]
+
+
+def _dict(cell: str) -> dict:
+    """A cell like {'gpt-5.6-instant': 9110, ...}, as ChatGPT's workspace report writes it."""
+    out: dict = {}
+    for k, v in re.findall(r"""['"]([^'"]+)['"]\s*:\s*(\d+)""", cell or ""):
+        out[k] = out.get(k, 0) + int(v)
+    return out
+
+
+def _empty(shape=""):
+    return {"rows": [], "skipped": 0, "tools": {}, "tools_by": {}, "shape": shape, "note": "", "days": 0, "bill": None}
+
+
+def _bill(lines: list[str]) -> dict:
+    """OpenAI's credit export: one row per person, day and usage type, already priced in credits.
+    Chat rows counted in messages become prompts; token-billed rows are summed as they stand."""
+    h = [x.strip().lower() for x in split_line(lines[0], ",")]
+    ix = lambda k: h.index(k) if k in h else -1
+    ti, ci, qi, ui, di = ix("usage_type"), ix("usage_credits"), ix("usage_quantity"), ix("usage_units"), ix("date_partition")
+    ei = next((h.index(k) for k in ("email", "name", "account_user_id", "public_id") if k in h), -1)
+    total = {"chat": 0.0, "tokens": 0.0, "other": 0.0}
+    coders, by_key, days = set(), {}, set()
+    for line in lines[1:]:
+        c = split_line(line, ",")
+        get = lambda i: c[i] if 0 <= i < len(c) else ""
+        t = get(ti).strip()
+        try:
+            v = float(get(ci) or 0)
+        except ValueError:
+            v = 0.0
+        try:
+            q = float(get(qi) or 0)
+        except ValueError:
+            q = 0.0
+        if get(di):
+            days.add(get(di))
+        if t.startswith("chat.") and (ui < 0 or "count" in get(ui)):
+            who = get(ei) or "Unknown"
+            by_key[(who, t)] = by_key.get((who, t), 0) + q
+            total["chat"] += v
+            continue
+        k = "tokens" if t.startswith("api.") and "_text_" in t and "image" not in t else "other"
+        total[k] += v
+        if k == "tokens" and v:
+            coders.add(get(ei))
+    rows = [{"who": w, "model": m, "n": n} for (w, m), n in by_key.items() if n > 0]
+    has_instant = any(re.search("instant", r["model"], re.I) for r in rows)
+    usd = {k: v * CREDIT for k, v in total.items()}
+    span = sorted(days)
+    return {"rows": rows, "skipped": 0, "tools": {}, "tools_by": {}, "shape": "the credit bill, chat messages only",
+            "days": len(span),
+            "bill": {"chat_usd": usd["chat"], "token_usd": usd["tokens"], "token_people": len(coders),
+                     "other_usd": usd["other"], "first_day": span[0] if span else None, "last_day": span[-1] if span else None,
+                     "has_instant": has_instant},
+            "note": ""}
+
+
+def parse(text: str) -> dict:
+    """Read any of the three shapes: the workspace message report (one row per person, models in a
+    dictionary), OpenAI's credit bill, or simple person,model,count rows.  Tab, comma or semicolon."""
+    lines = [l for l in re.split(r"\r?\n", text.lstrip("﻿")) if l.strip()]
+    if not lines:
+        return _empty()
+    if "usage_type" in lines[0] and "usage_credits" in lines[0]:
+        return _bill(lines)
+    d = max(["\t", ",", ";"], key=lambda c: len(lines[0].split(c)))
+    cells = [[s.strip() for s in l.split("\t")] if d == "\t" else split_line(l, d) for l in lines]
+    head = [h.lower() for h in cells[0]]
+    find = lambda rx: next((i for i, h in enumerate(head) if re.search(rx, h)), -1)
+    out, tools, tools_by, skipped = [], {}, {}, 0
+    im2m = find(r"model_to_messages|model.*messages")
+    dict_row = any(re.match(r"""^\{\s*['"]""", x) for c in cells[1:] for x in c)
+    if im2m >= 0 or (dict_row and any("model" in h for h in head)):
+        im = im2m if im2m >= 0 else find("model")
+        ie = find(r"mail|^user|person|name")
+        it = find("tool_to_messages")
+        for i, c in enumerate(cells[1:]):
+            get = lambda j: c[j] if 0 <= j < len(c) else ""
+            who = get(ie) if ie >= 0 and get(ie) else (c[0] if im != 0 and "@" in get(0) else f"Row {i + 1}")
+            models = _dict(get(im))
+            if not models:
+                skipped += 1
+                continue
+            out += [{"who": who, "model": m, "n": n} for m, n in models.items()]
+            if it >= 0:
+                t = _dict(get(it))
+                tools_by[who.lower()] = t
+                for k, n in t.items():
+                    tools[k] = tools.get(k, 0) + n
+        res = _empty("one row per person, as the workspace report writes it")
+        res.update(rows=out, skipped=skipped, tools=tools, tools_by=tools_by)
+        return res
+    ie, im, ic = 0, 1, 2
+    third = (cells[0][2] if len(cells[0]) > 2 else "").replace(" ", "")
+    if not re.match(r"^\d[\d,]*$", third) and any(re.search("mail|user|model|prompt|message|count", h) for h in head):
+        ie, im, ic = find(r"mail|user|person|name"), find("model"), find(r"prompt|message|count|request|total|number|#")
+        ie, im, ic = (ie if ie >= 0 else 0), (im if im >= 0 else 1), (ic if ic >= 0 else 2)
+        cells = cells[1:]
+    for c in cells:
+        get = lambda j: c[j] if 0 <= j < len(c) else ""
+        try:
+            n = float(re.sub(r"[,\s]", "", get(ic)))
+        except ValueError:
+            n = float("nan")
+        if not get(ie) or not get(im) or not math.isfinite(n) or n < 0:
+            skipped += 1
+            continue
+        out.append({"who": get(ie), "model": get(im), "n": n})
+    res = _empty("one row per person and model")
+    res.update(rows=out, skipped=skipped)
+    return res
+
+
+# ---- pricing -------------------------------------------------------------------------------
+
+def per_prompt(tier: str, which: str, cache: float, tok=None, rt=None) -> float:
+    """API dollars for one prompt of a mode: which is 'avg' or 'worst', cache the cached share 0-1."""
+    tok, rt = tok or tokens(), rt or rates()
+    t, r = tok[tier], rt[MODEL_OF[tier]]
+    inp, out = (t["ai"], t["ao"]) if which == "avg" else (t["wi"], t["wo"])
+    return (inp * (1 - cache) * r["i"] + inp * cache * r["c"] + out * r["o"]) / 1e6
+
+
+def price_prompt(mode: str, input_tokens: int | None = None, output_tokens: int | None = None, cached_share: float = 0.0) -> dict:
+    """One prompt of one mode, Edu against the API.  Token counts default to the measured average."""
+    if mode not in TIERS:
+        raise ValueError(f"mode must be one of {', '.join(TIERS)}")
+    tok = tokens()
+    if input_tokens is not None:
+        tok[mode]["ai"] = int(input_tokens)
+    if output_tokens is not None:
+        tok[mode]["ao"] = int(output_tokens)
+    cache = min(max(float(cached_share), 0.0), 1.0)
+    api = per_prompt(mode, "avg", cache, tok)
+    edu = tok[mode]["edu"]
+    r = rates()[MODEL_OF[mode]]
+    return {"mode": NAMES[mode], "model": FINDINGS["rates"]["models"][MODEL_OF[mode]],
+            "input_tokens": tok[mode]["ai"], "output_tokens": tok[mode]["ao"], "cached_share": cache,
+            "api_usd": api, "edu_usd": edu, "edu_multiple": (edu / api) if edu and api else None,
+            # input tokens at which this one prompt costs what Edu charges
+            "break_even_input_tokens": ((edu - tok[mode]["ao"] * r["o"] / 1e6) / (((1 - cache) * r["i"] + cache * r["c"]) / 1e6)) if edu else None,
+            "rates_as_of": FINDINGS["rates"]["source"]}
+
+
+SCENARIOS = [("edu", "Edu credits"), ("a0", "API average, no cache"), ("a1", "API average, cached"),
+             ("w0", "API worst case, no cache"), ("w1", "API worst case, cached")]
+
+
+def price_usage(text: str, months: float | None = None, cached_share: float = 0.5, mode_overrides: dict | None = None,
+                base_per_month: float = 0.0, tok: dict | None = None, rt: dict | None = None) -> dict:
+    """Price a pasted usage report both ways.  months defaults to the bill's own span, else 12
+    (the workspace report covers a year).  mode_overrides maps a model name to a mode or 'unknown'."""
+    p = parse(text)
+    tok, rt = tok or tokens(), rt or rates()
+    cache = min(max(float(cached_share), 0.0), 1.0)
+    if months is None:
+        months = max(1, round(p["days"] / 30.4)) if p["bill"] and p["days"] else 12
+    months = max(1, float(months))
+    mapping = {}
+    for r in p["rows"]:
+        mapping.setdefault(r["model"], guess(r["model"]))
+    for k, v in (mode_overrides or {}).items():
+        mapping[k] = v
+    zero = lambda: {k: 0.0 for k in TIERS}
+    tier, people, left, models = zero(), {}, 0.0, {}
+    for r in p["rows"]:
+        models[r["model"]] = models.get(r["model"], 0) + r["n"]
+        t = mapping.get(r["model"])
+        if t not in TIERS:
+            left += r["n"]
+            continue
+        tier[t] += r["n"]
+        person = people.setdefault(r["who"].lower(), {"who": r["who"], **zero()})
+        person[t] += r["n"]
+
+    def cost(counts, s):
+        if s == "edu":
+            return sum(counts[k] * tok[k]["edu"] for k in TIERS)
+        return sum(counts[k] * per_prompt(k, "avg" if s[0] == "a" else "worst", cache if s[1] == "1" else 0, tok, rt) for k in TIERS)
+
+    base = base_per_month * months
+    totals = {s: cost(tier, s) + (base if s == "edu" else 0) for s, _ in SCENARIOS}
+    per_in = sum(tier[k] * ((1 - cache) * rt[MODEL_OF[k]]["i"] + cache * rt[MODEL_OF[k]]["c"]) / 1e6 for k in TIERS)
+    out_cost = sum(tier[k] * tok[k]["ao"] * rt[MODEL_OF[k]]["o"] / 1e6 for k in TIERS)
+    even = (totals["edu"] - out_cost) / per_in if per_in > 0 else None
+    by_tier = {k: {"prompts": tier[k], **{s: cost({**zero(), k: tier[k]}, s) for s, _ in SCENARIOS}} for k in TIERS}
+    plist = sorted(({**pp, "edu": cost(pp, "edu"), "a1": cost(pp, "a1"), "w1": cost(pp, "w1")} for pp in people.values()),
+                   key=lambda x: (-x["edu"], -x["a1"]))
+    all_edu = sum(x["edu"] for x in plist)
+    top_n = max(1, math.ceil(len(plist) / 10)) if plist else 0
+    dearer = [x for x in plist if x["a1"] > x["edu"]]
+    free_only = tier["instant"] + tier["mini"]
+    return {
+        "shape": p["shape"], "people": len(plist), "models": {m: {"prompts": n, "mode": mapping[m]} for m, n in sorted(models.items(), key=lambda x: -x[1])},
+        "skipped_rows": p["skipped"], "left_out_prompts": left, "months": months, "cached_share": cache,
+        "totals": totals, "per_month": {s: v / months for s, v in totals.items()},
+        "by_mode": by_tier, "break_even_input_tokens": even,
+        "free_on_edu_costs_on_api": cost({**zero(), "instant": tier["instant"], "mini": tier["mini"]}, "a1") if free_only else 0.0,
+        "top_tenth_share_of_edu": (sum(x["edu"] for x in plist[:top_n]) / all_edu) if all_edu else None,
+        "people_dearer_on_api_at_average": len(dearer), "of_them_free_only": sum(1 for x in dearer if x["edu"] == 0),
+        "people_dearer_on_api_at_ceiling": sum(1 for x in plist if x["w1"] > x["edu"]),
+        "top_people": [{k: x[k] for k in ("who", *TIERS, "edu", "a1", "w1")} for x in plist[:50]],
+        "tools": dict(sorted(p["tools"].items(), key=lambda x: -x[1])),
+        "bill": p["bill"],
+        "assumptions": {"tokens": tok, "rates": rt, "rates_as_of": FINDINGS["rates"]["source"], "mini": FINDINGS["edu"]["mini"]},
+    }
+
+
+def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int, answer_tokens: int, model: str = "astra") -> dict:
+    """One prompt that reads `pages` search results one at a time, re-reading the conversation so far
+    (cached) at each step, then thinks and answers.  Against the Edu message it replaces: Pro for
+    Astra, Thinking for Sol."""
+    if model not in ("sol", "astra"):
+        raise ValueError("model must be sol or astra")
+    r = rates()[model]
+    base = FINDINGS["agent_loop"]["base_tokens"]
+    edu = FINDINGS["edu"]["per_message_usd"]["pro" if model == "astra" else "thinking"]
+    x, y = int(pages), int(tokens_per_page)
+    fresh = base + x * y
+    reread = x * base + y * x * (x - 1) / 2
+    out = int(thinking_tokens) + int(answer_tokens)
+    c = {"reading_new": fresh * r["i"] / 1e6, "rereading_cached": reread * r["c"] / 1e6, "thinking_and_answer": out * r["o"] / 1e6}
+    total = sum(c.values())
+    return {"model": FINDINGS["rates"]["models"][model], "tokens": {"reading_new": fresh, "rereading_cached": reread, "thinking_and_answer": out},
+            "usd": c, "total_usd": total, "edu_usd": edu, "edu_is_cheaper": total >= edu,
+            "largest_context": fresh, "past_long_context_threshold": fresh > 272000,
+            "note": "Above 272,000 tokens in one request, long-context rates apply; this does not price them."}
+
+
+TOPICS = ["rates", "edu", "measured", "time_questions", "brisbane", "caching", "agent_loop"]
+
+
+def findings(topic: str = "all") -> dict:
+    """The benchmark's measured findings, dated.  topic: one of TOPICS, or 'all'."""
+    if topic in ("all", "", None):
+        return FINDINGS
+    if topic not in FINDINGS:
+        raise ValueError(f"topic must be one of {', '.join(TOPICS)}, or all")
+    return {"as_of": FINDINGS["as_of"], topic: FINDINGS[topic]}
+
+
+# ---- the report, as markdown ---------------------------------------------------------------
+
+def money(v: float) -> str:
+    if v == 0:
+        return "$0"
+    if v >= 100:
+        return f"${v:,.0f}"
+    if v >= 0.1:
+        return f"${v:,.2f}"
+    if v >= 0.01:
+        return f"${v:.3f}"
+    return f"${v:.4f}"
+
+
+def _table(head, rows):
+    return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(str, r)) + " |" for r in rows])
+
+
+SECTIONS = ["per_question", "time_and_date", "brisbane", "caching", "edu_billing", "usage", "agent_loop"]
+
+
+def report(sections: list[str] | None = None, usage: dict | None = None, loop: dict | None = None) -> str:
+    """Parts of the benchmark report as markdown.  usage is a price_usage() result, loop a
+    price_agent_loop() result; each section that needs one is skipped without it."""
+    sections = sections or [s for s in SECTIONS if s not in ("usage", "agent_loop")]
+    F, out = FINDINGS, []
+    meas, modes = F["measured"], F["modes"]
+    for s in sections:
+        if s == "per_question":
+            rows = [[modes[m]["name"], modes[m]["model"], money(F["edu"]["per_message_usd"][m]) if F["edu"]["per_message_usd"][m] else "free",
+                     money(meas["api_cost_per_prompt"][m]["average"]), money(meas["api_cost_per_prompt"][m]["max"]),
+                     f"about {meas['edu_multiple'][m]}x" if meas["edu_multiple"][m] else "n/a"] for m in modes]
+            out.append("## What one question costs\n\n" + _table(["Mode", "API model", "Edu", "API average", "API most", "Edu over API"], rows)
+                       + f"\n\nAPI figures are {meas['what']}.  {F['rates']['source']}.")
+        elif s == "time_and_date":
+            tq = F["time_questions"]
+            rows = [[modes[m]["name"], *(f"{tq['api_cost'][m][c] * 100:.2f}c, {tq['correct'][m][c]}" for c in ("bare", "system", "system+date")),
+                     money(tq["edu_cost"][m]) if tq["edu_cost"][m] else "free"] for m in modes]
+            out.append("## Does the system prompt change the answer?\n\n" + _table(["Mode", "No system prompt", "System prompt", "System prompt + date", "Edu, four questions"], rows)
+                       + "\n\n" + tq["lesson"])
+        elif s == "brisbane":
+            out.append("## Sydney is on summer time.  Brisbane is not.\n\n" + F["brisbane"]["finding"])
+        elif s == "caching":
+            c = F["caching"]
+            out.append("## The repeated question\n\n" + "  ".join([c["finding"], c["date_not_datetime"], c["coding_in_the_field"]]))
+        elif s == "edu_billing":
+            e = F["edu"]
+            out.append("## How Edu bills\n\n" + _table(["Mode", "Credits a message", "Dollars"], [[NAMES[k], e["per_message_credits"][k], money(e["per_message_usd"][k])] for k in TIERS])
+                       + f"\n\nOne credit is ${e['usd_per_credit']:.2f}.  {e['token_billing']}  {e['voice']}  {e['mini'][0].upper() + e['mini'][1:]}")
+        elif s == "usage" and usage:
+            u, span = usage, ("for the month" if usage["months"] == 1 else "over the year" if usage["months"] == 12 else f"over {usage['months']:g} months")
+            t = u["totals"]
+            head = f"## Your usage, priced both ways\n\n{money(t['edu'])} on Edu {span}, against {money(t['a1'])} on the API at the measured average with {round(u['cached_share'] * 100)}% cached.  "
+            if u["break_even_input_tokens"] and u["break_even_input_tokens"] > 0:
+                head += f"The API would cost as much as Edu only if the average prompt carried about {u['break_even_input_tokens']:,.0f} tokens of input.  "
+            head += f"The ceiling, every prompt with a full 128,000-token context, is {money(t['w1'])}."
+            rows = [[NAMES[k], f"{u['by_mode'][k]['prompts']:,.0f}", *(money(u["by_mode"][k][s2]) for s2, _ in SCENARIOS)] for k in TIERS]
+            rows.append(["**Total**", f"{sum(u['by_mode'][k]['prompts'] for k in TIERS):,.0f}", *(f"**{money(t[s2])}**" for s2, _ in SCENARIOS)])
+            notes = []
+            if u["bill"]:
+                b = u["bill"]
+                notes.append(f"Read from the credit bill ({b['first_day']} to {b['last_day']}).  Chat on the bill: {money(b['chat_usd'])}.  "
+                             f"Coding and other token use, {money(b['token_usd'])} from {b['token_people']} people, is billed at the API's list price already and is not in these totals.")
+                if not b["has_instant"]:
+                    notes.append("This bill lists no Instant prompts, so the API side is missing them and is too low; the workspace message report has them.")
+            if u["left_out_prompts"]:
+                notes.append(f"{u['left_out_prompts']:,.0f} prompts were left out: their model could not be placed.")
+            out.append(head + "\n\n" + _table(["Mode", "Prompts", *(l for _, l in SCENARIOS)], rows) + ("\n\n" + "  ".join(notes) if notes else ""))
+        elif s == "agent_loop" and loop:
+            L = loop
+            out.append("## One prompt that reads the web\n\n" + _table(["Part", "Tokens", "Cost"], [
+                ["Reading each page the first time", f"{L['tokens']['reading_new']:,.0f}", money(L["usd"]["reading_new"])],
+                ["Re-reading earlier pages (cached)", f"{L['tokens']['rereading_cached']:,.0f}", money(L["usd"]["rereading_cached"])],
+                ["Thinking and answer", f"{L['tokens']['thinking_and_answer']:,.0f}", money(L["usd"]["thinking_and_answer"])],
+                ["**Total**", "", f"**{money(L['total_usd'])}**"]])
+                + f"\n\nOn {L['model']}, against {money(L['edu_usd'])} for the Edu message.  "
+                + ("At this size the Edu prompt is the better buy." if L["edu_is_cheaper"] else f"Edu costs {L['edu_usd'] / max(L['total_usd'], 1e-9):.1f}x as much."))
+    return "\n\n".join(out)
+
+
+# Reader-facing tool descriptions, for server.py.  Plain words: the model shows these to people.
+DESCRIPTIONS = {
+    "price_prompt": "What one prompt costs on ChatGPT Edu and on the API, for a mode (instant, mini, thinking or pro).  Token counts default to what our benchmark measured; give your own to price a longer prompt.  cached_share is the part of the input the API reads from its cache, 0 to 1.",
+    "price_usage": "Price a usage report both ways: Edu credits against the API, at the measured average and at a worst case, with and without caching.  Paste the report's text: the workspace message report (one row per person, with model_to_messages), OpenAI's credit bill, or rows of person, model and prompt count.  For a file over 200 KB, use the calculator page instead; it reads the file in the browser.",
+    "price_agent_loop": "What a single prompt costs when it reads several web pages before answering: each page is new input, everything before it is re-read from the cache, then the model thinks and answers.  Compares it with the Edu message it replaces (Pro for astra, Thinking for sol).",
+    "findings": "The benchmark's measured findings, with their dates: rates, how Edu bills, cost per question, the time-and-date questions, Brisbane, and caching.",
+    "report": "Parts of the benchmark report as markdown tables, ready to show: per_question, time_and_date, brisbane, caching, edu_billing, and (given a pasted report or loop sizes) usage and agent_loop.",
+}

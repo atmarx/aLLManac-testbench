@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edu credits or the API: what Instant, Thinking and Pro cost</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface-1: #fcfcfb;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --good: #006300; --bad: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface-1: #1a1a19;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    --good: #0ca30c; --bad: #e66767;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+main { max-width: 820px; margin: 0 auto; padding: 48px 24px 96px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; font-weight: 650; letter-spacing: -0.01em; }
+h2 { font-size: 1.3rem; margin: 56px 0 8px; font-weight: 650; }
+h3 { font-size: 1.05rem; margin: 28px 0 6px; font-weight: 650; }
+p, li { max-width: 72ch; }
+.lede { font-size: 1.15rem; color: var(--ink-2); margin: 0 0 32px; }
+.dateline { color: var(--muted); font-size: 0.9rem; margin: 0 0 24px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 16px 18px; }
+.tile .k { color: var(--ink-2); font-size: 0.9rem; margin: 0 0 6px; }
+.tile .v { font-size: 1.9rem; font-weight: 650; line-height: 1.1; margin: 0; }
+.tile .v small { font-size: 1rem; font-weight: 500; color: var(--ink-2); }
+.tile .n { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+.card { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 18px 18px 10px; margin: 16px 0; }
+.card h3 { margin-top: 0; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .lbl { fill: var(--ink); font-size: 13px; }
+.chart .sub { fill: var(--muted); font-size: 11.5px; }
+.chart .val { fill: var(--ink-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.chart .tick { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .mark:hover path, .chart .mark:focus path { opacity: 0.8; }
+.chart .mark:focus { outline: none; }
+.chart .mark:focus-visible path { stroke: var(--ink); stroke-width: 2; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; margin: 4px 0 10px; color: var(--ink-2); font-size: 0.9rem; }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; font-size: 0.92rem; }
+th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; }
+table.num td { font-variant-numeric: tabular-nums; }
+.big { font-size: 1.35rem; line-height: 1.35; font-weight: 600; max-width: 60ch; margin: 18px 0; }
+.note { color: var(--ink-2); font-size: 0.92rem; }
+details { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 8px; margin: 8px 0; padding: 0 14px; }
+summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+details ol { padding-left: 20px; }
+details li { margin: 0 0 14px; }
+.q { margin: 0; font-weight: 600; }
+.meta { margin: 2px 0 6px; color: var(--muted); font-size: 0.85rem; }
+.a { white-space: pre-wrap; font-size: 0.9rem; color: var(--ink-2); border-left: 2px solid var(--grid); padding-left: 10px; }
+.needs { color: var(--muted); font-size: 0.85rem; margin-left: 6px; }
+.check { color: var(--ink-2); font-size: 0.9rem; }
+.longlist li { margin-bottom: 14px; }
+.longlist p { margin: 4px 0; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 20px; margin: 4px 0 12px; }
+.controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; color: var(--ink-2); }
+.controls output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.controls input[type=range] { width: 100%; accent-color: var(--s1); }
+.controls select { font: inherit; padding: 4px; background: var(--surface-1); color: var(--ink); border: 1px solid var(--axis); border-radius: 6px; }
+.paste { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; color: var(--ink-2); }
+.paste textarea { font: 13px/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace; padding: 10px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); color: var(--ink); resize: vertical; }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 12px; }
+.row-actions button { font: inherit; font-size: 0.9rem; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--axis); background: var(--surface-1); color: var(--ink); cursor: pointer; }
+.row-actions button:hover { border-color: var(--ink-2); }
+label.inline { font-size: 0.9rem; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.calc td input[type=number], .controls input[type=number] { font: inherit; font-size: 0.9rem; width: 7.5em; padding: 3px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--page); color: var(--ink); font-variant-numeric: tabular-nums; }
+.calc select { font: inherit; font-size: 0.9rem; padding: 3px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--page); color: var(--ink); }
+details.assume { margin: 12px 0; }
+tfoot th { border-top: 1px solid var(--axis); color: var(--ink); }
+.calc-total span { font-weight: 650; }
+.calc-total { font-size: 1.1rem; margin: 8px 0; }
+.calc-total span:first-child { font-weight: 650; }
+a { color: var(--s1); }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+@media print { details { break-inside: avoid; } details:not([open]) { display: none; } }
+</style>
+</head>
+<body class="viz-root">
+<main>
+
+<h1>Edu credits or the API: what Instant, Thinking and Pro cost</h1>
+<p class="dateline">Measured 2026-11-19 on Azure Foundry.  Every number below comes from a real request; the raw responses are kept.</p>
+<p class="lede">We asked the same questions of the API models we would use for each ChatGPT mode, priced every request from its own token counts, and set it beside the credit price OpenAI offered.  On everyday questions the API costs a small fraction of the credits.  Edu's flat price only wins on a single prompt that does a great deal of reading or thinking.</p>
+
+<div class="tiles">
+  <div class="tile"><p class="k">Four short questions through Pro</p><p class="v">$8.00 <small>Edu</small></p><p class="n">$0.026 on the API, with the same system prompt</p></div>
+  <div class="tile"><p class="k">One working question through Pro</p><p class="v">$2.00 <small>Edu</small></p><p class="n">$0.028 on the API on average; the dearest was $0.054</p></div>
+  <div class="tile"><p class="k">One working question through Thinking</p><p class="v">$0.40 <small>Edu</small></p><p class="n">$0.0086 on the API on average</p></div>
+</div>
+
+<h2>What one question costs</h2>
+<p>Eight working questions, the kind that ask the model to figure something out: a cost comparison, a maintenance window across three time zones, a sign-in failure with a log to read, a monthly bill, a storage estimate, days left in the term, and two that need a live web search.  Each went to the API behind a full system prompt with today's date on its last line.</p>
+<div class="card">
+  <h3 id="ta">Cost of one question: Edu credits beside the API</h3>
+  <ul class="legend"><li><span class="sw" style="background:var(--s2)"></span>Edu credits</li><li><span class="sw" style="background:var(--s1)"></span>API, metered</li></ul>
+  <svg viewBox="0 0 760 206" role="img" aria-labelledby="ta" class="chart"><line x1="150" y1="0" x2="150" y2="188" class="axis"/><text x="138" y="22" text-anchor="end" class="lbl">Instant</text><text x="138" y="38" text-anchor="end" class="sub">gpt-6.2-sol, low effort</text><text x="156.0" y="21" class="val">free</text><g class="mark" tabindex="0"><title>Instant on the API (gpt-6.2-sol, low effort): $0.0054 a question on average over 8 working prompts; the most expensive was $0.0066</title><path d="M150,30 h0.7 a0.7061275,0.7061275 0 0 1 0.7061275,0.7061275 v16.587744999999998 a0.7061275,0.7061275 0 0 1 -0.7061275,0.7061275 h-0.7 z" fill="var(--s1)"/><rect x="150" y="28" width="24.0" height="22" fill="transparent"/></g><text x="157.4" y="43" class="val">$0.0054</text><text x="138" y="88" text-anchor="end" class="lbl">Thinking</text><text x="138" y="104" text-anchor="end" class="sub">gpt-6.2-sol, high effort</text><g class="mark" tabindex="0"><title>Thinking on Edu: $0.400 a question</title><path d="M150,74 h100.0 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-100.0 z" fill="var(--s2)"/><rect x="150" y="72" width="104.0" height="22" fill="transparent"/></g><text x="260.0" y="87" class="val">$0.400</text><g class="mark" tabindex="0"><title>Thinking on the API (gpt-6.2-sol, high effort): $0.0086 a question on average over 8 working prompts; the most expensive was $0.013</title><path d="M150,96 h1.1 a1.1174231250000002,1.1174231250000002 0 0 1 1.1174231250000002,1.1174231250000002 v15.76515375 a1.1174231250000002,1.1174231250000002 0 0 1 -1.1174231250000002,1.1174231250000002 h-1.1 z" fill="var(--s1)"/><rect x="150" y="94" width="24.0" height="22" fill="transparent"/></g><text x="158.2" y="109" class="val">$0.0086</text><text x="138" y="154" text-anchor="end" class="lbl">Pro</text><text x="138" y="170" text-anchor="end" class="sub">gpt-6.2-astra, high effort</text><g class="mark" tabindex="0"><title>Pro on Edu: $2.00 a question</title><path d="M150,140 h516.0 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-516.0 z" fill="var(--s2)"/><rect x="150" y="138" width="520.0" height="22" fill="transparent"/></g><text x="676.0" y="153" class="val">$2.00</text><g class="mark" tabindex="0"><title>Pro on the API (gpt-6.2-astra, high effort): $0.028 a question on average over 8 working prompts; the most expensive was $0.054</title><path d="M150,162 h3.6 a3.624504,3.624504 0 0 1 3.624504,3.624504 v10.750992 a3.624504,3.624504 0 0 1 -3.624504,3.624504 h-3.6 z" fill="var(--s1)"/><rect x="150" y="160" width="24.0" height="22" fill="transparent"/></g><text x="163.2" y="175" class="val">$0.028</text></svg>
+  <table class="num"><thead><tr><th>Mode</th><th>Model on the API</th><th>Edu, per question</th><th>API, average of 8 working prompts</th><th>API, most expensive</th><th>Edu ÷ API</th></tr></thead><tbody><tr><td>Instant</td><td>gpt-6.2-sol, low effort</td><td>free</td><td>$0.0054</td><td>$0.0066</td><td>—</td></tr><tr><td>Thinking</td><td>gpt-6.2-sol, high effort</td><td>$0.400</td><td>$0.0086</td><td>$0.013</td><td>about 47×</td></tr><tr><td>Pro</td><td>gpt-6.2-astra, high effort</td><td>$2.00</td><td>$0.028</td><td>$0.054</td><td>about 72×</td></tr></tbody></table>
+  <p>With the date line, all 24 working answers were right, in every mode.  The two search questions were answered correctly with "I can't check that from here" and where to look.  Without the date, every model asked for it on the days-left question; on the maintenance window Instant assumed summer time, and Thinking and Pro laid out both cases.</p>
+  <p class="note">API prices are OpenAI's published list rates for the 6.2 models (Standard tier, per million tokens): Sol $2.00 in, $0.10 cached, $10.00 out; Astra $8.00 in, $0.40 cached, $40.00 out.  Foundry's own rates for these models should be confirmed against the Azure price sheet.  Edu is $0.04 a credit: Thinking 10 credits, Pro 50, Instant free.</p>
+</div>
+
+<h2>Where Edu's flat price could win</h2>
+<p>A credit costs the same however much work the prompt causes, and the API charges by the token.  So one Edu prompt pays for itself only past these sizes:</p>
+<table class="num">
+<thead><tr><th>Mode</th><th>Edu price</th><th>Break-even in output (thinking + answer)</th><th>Break-even in reading (input)</th></tr></thead>
+<tbody>
+<tr><td>Thinking (Sol)</td><td>$0.40</td><td>about 40,000 tokens</td><td>about 200,000 tokens</td></tr>
+<tr><td>Pro (Astra)</td><td>$2.00</td><td>about 50,000 tokens</td><td>about 250,000 tokens</td></tr>
+</tbody></table>
+<p>Our Pro answers averaged 646 output tokens.  A research question that sends Pro out to read web pages is different: because each step re-reads the pages before it, about 17 pages of 8,000 tokens with some thinking reaches $2.00 in one prompt.  That is the case where Edu's Pro could be the better buy.  We can't see how much searching or thinking OpenAI allows a single Pro prompt, and it would be surprising if it were unlimited.</p>
+<h3>What would one prompt have to do to cost $2.00?</h3>
+<p>A research prompt that searches reads its pages one at a time.  After each page the model is called again with everything so far, so a page is paid for once in full and then again, at the cached rate, on every later step.  Thinking and the answer are billed as output.</p>
+<div class="card calc" id="calc">
+  <div class="controls">
+    <label>Model <select id="c-model"><option value="astra" selected>Pro (Astra), Edu $2.00</option><option value="sol">Thinking (Sol), Edu $0.40</option></select></label>
+    <label>Pages read <output id="o-x"></output><input type="range" id="c-x" min="0" max="60" step="1" value="17"></label>
+    <label>Tokens per page <output id="o-y"></output><input type="range" id="c-y" min="1000" max="20000" step="500" value="8000"></label>
+    <label>Thinking tokens <output id="o-z"></output><input type="range" id="c-z" min="0" max="60000" step="1000" value="10000"></label>
+    <label>Answer tokens <output id="o-a"></output><input type="range" id="c-a" min="200" max="8000" step="100" value="2000"></label>
+  </div>
+  <p class="calc-total"><span id="c-total"></span> on the API, against <span id="c-edu"></span> for one Edu prompt.  <span id="c-verdict"></span></p>
+  <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span>Reading each page the first time</li><li><span class="sw" style="background:var(--s2)"></span>Re-reading earlier pages (cached)</li><li><span class="sw" style="background:var(--s3)"></span>Thinking and answer</li></ul>
+  <svg id="c-bar" viewBox="0 0 760 74" class="chart" role="img" aria-label="Cost of one prompt, split into its parts, against the Edu price"></svg>
+  <table class="num"><tbody>
+    <tr><td>Reading each page the first time</td><td id="t-new"></td><td id="t-new-c"></td></tr>
+    <tr><td>Re-reading earlier pages, cached</td><td id="t-re"></td><td id="t-re-c"></td></tr>
+    <tr><td>Thinking and answer</td><td id="t-out"></td><td id="t-out-c"></td></tr>
+    <tr><td>Largest single request</td><td id="t-ctx"></td><td id="t-ctx-note"></td></tr>
+  </tbody></table>
+  <p class="note">Assumes a 1,300-token system prompt and question, every step within the cache's 30 minutes, and no cache-write surcharge.  Above 272,000 tokens in one request the models move to long-context pricing, which this does not model.  For comparison, our working questions used about 1,000 tokens in and 646 out on Pro.</p>
+</div>
+<script>
+(() => {
+  const R = { astra: { i: 8, c: 0.4, o: 40, edu: 2.0 }, sol: { i: 2, c: 0.1, o: 10, edu: 0.4 } };
+  const base = 1300, $ = id => document.getElementById(id);
+  const fmt = n => n.toLocaleString("en-US");
+  const money = v => v < 1 ? "$" + v.toFixed(3) : "$" + v.toFixed(2);
+  function draw() {
+    const r = R[$("c-model").value], x = +$("c-x").value, y = +$("c-y").value, z = +$("c-z").value, a = +$("c-a").value;
+    ["x","y","z","a"].forEach(k => $("o-" + k).textContent = fmt(+$("c-" + k).value));
+    const fresh = base + x * y, reread = x * base + y * x * (x - 1) / 2, out = z + a;
+    const cf = fresh * r.i / 1e6, cr = reread * r.c / 1e6, co = out * r.o / 1e6, tot = cf + cr + co;
+    $("c-total").textContent = money(tot); $("c-edu").textContent = money(r.edu);
+    $("c-verdict").textContent = tot >= r.edu ? "At this size the Edu prompt is the better buy." : "Edu costs " + (r.edu / Math.max(tot, 1e-6)).toFixed(1) + "× as much.";
+    $("t-new").textContent = fmt(fresh) + " tokens"; $("t-new-c").textContent = money(cf);
+    $("t-re").textContent = fmt(reread) + " tokens"; $("t-re-c").textContent = money(cr);
+    $("t-out").textContent = fmt(out) + " tokens"; $("t-out-c").textContent = money(co);
+    const ctx = base + x * y; $("t-ctx").textContent = fmt(ctx) + " tokens"; $("t-ctx-note").textContent = ctx > 272000 ? "past 272K: long-context rates apply" : "";
+    const W = 760, L = 0, scale = (W - 60) / Math.max(tot, r.edu) ;
+    let sx = L, svg = "";
+    [[cf, 1, "Reading each page the first time"], [cr, 2, "Re-reading earlier pages (cached)"], [co, 3, "Thinking and answer"]].forEach(([v, i, name], k, arr) => {
+      const w = v * scale; if (w <= 0.5) return;
+      const last = arr.slice(k + 1).every(([vv]) => vv * scale <= 0.5), rx = last ? Math.min(4, w / 2) : 0;
+      const ww = Math.max(w - 2, 0.5);
+      svg += `<g class="mark" tabindex="0"><title>${name}: ${money(v)}</title>` +
+        (rx ? `<path d="M${sx},20 h${ww - rx} a${rx},${rx} 0 0 1 ${rx},${rx} v${24 - 2 * rx} a${rx},${rx} 0 0 1 -${rx},${rx} h-${ww - rx} z" fill="var(--s${i})"/>`
+            : `<rect x="${sx}" y="20" width="${ww}" height="24" fill="var(--s${i})"/>`) + `</g>`;
+      sx += w;
+    });
+    const ex = r.edu * scale;
+    svg += `<line x1="${ex}" y1="8" x2="${ex}" y2="56" stroke="var(--ink)" stroke-width="2"/><text x="${Math.min(ex + 6, W - 120)}" y="68" class="val">Edu ${money(r.edu)}</text>`;
+    $("c-bar").innerHTML = svg;
+  }
+  ["c-model","c-x","c-y","c-z","c-a"].forEach(id => $(id).addEventListener("input", draw));
+  draw();
+})();
+</script>
+
+<p class="big">Every follow-up is another full-price prompt.  "Could you help me with a research project?" costs $2.00 on Pro before the project is even described, and a five-turn conversation is $10.00.</p>
+<p>Worked through for a realistic six-turn Pro conversation (question L1 below, which every model answered correctly): about $1.37 on the API against $12.00 in credits, roughly 9×.  Long, reasoning-heavy conversations narrow the gap; short everyday questions widen it to hundreds of times.</p>
+
+<h2>Your usage, priced both ways</h2>
+<p>Paste a usage report, open the file, or drop it on the box: one row per person and model, an email, the model, and how many prompts went to it, or the workspace report's own CSV, one row per person.  Set how many months it covers.  A header row is optional, and commas, tabs (pasted from a spreadsheet) or semicolons all work.  The report never leaves this page: it is read and priced in your browser, and nothing is sent anywhere.</p>
+<div class="card calc" id="u">
+  <label class="paste">Usage report<textarea id="u-in" rows="7" spellcheck="false" placeholder="email,model,prompts&#10;someone@example.edu,GPT-6.2 Thinking,42&#10;someone@example.edu,GPT-6.2 Pro,3"></textarea></label>
+  <p class="row-actions"><button type="button" id="u-open">Open a file</button><input type="file" id="u-file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden> <button type="button" id="u-sample">Load sample data</button> <button type="button" id="u-clear">Clear</button> <span id="u-status" class="note"></span></p>
+
+  <div id="u-map-wrap" hidden>
+    <h3>Which mode is each model?</h3>
+    <p class="note">Guessed from the name.  Change any that are wrong.  "Leave out" drops those rows from every total.  Names with "mini" in them get their own row, Mini: free on Edu like Instant, which is how we understand "reasoning-mini" to be billed, with API tokens halfway between Instant's and Thinking's.  If OpenAI says it counts as Thinking, switch those rows to Thinking; it moves the Edu total a lot.</p>
+    <table class="num" id="u-map"><thead><tr><th>Model in the report</th><th>Prompts</th><th>Priced as</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="controls">
+    <label>Input caught by the cache <output id="o-cache"></output><input type="range" id="u-cache" min="0" max="95" step="5" value="50"></label>
+    <label>Months the report covers <input type="number" id="u-months" min="1" step="1" value="12"></label>
+    <label>Edu base cost a month, if any <input type="number" id="u-base" min="0" step="100" value="0"></label>
+  </div>
+
+  <details class="assume"><summary>Token sizes and prices used</summary>
+    <p class="note">Average is what our eight working questions measured on each mode: a system prompt and one question, no earlier turns.  Real conversations resend their history, so raise the average input if your people hold long conversations.  Worst case is every prompt arriving with a full 128,000-token context and a long answer.</p>
+    <table class="num" id="u-tok"><thead><tr><th>Mode</th><th>Average in</th><th>Average out</th><th>Worst in</th><th>Worst out</th><th>Edu per prompt</th></tr></thead><tbody></tbody></table>
+    <table class="num" id="u-rates"><thead><tr><th>Model</th><th>Input $/M</th><th>Cached input $/M</th><th>Output $/M</th></tr></thead><tbody></tbody></table>
+    <p class="note">Instant, Mini and Thinking are priced as Sol, Pro as Astra.  Mini (the "reasoning-mini" models) is free on Edu like Instant, and its tokens default to halfway between Instant's and Thinking's: it reasons, but less.  Above 272,000 tokens in one request the models move to long-context rates, which this does not reach.  Writing to the cache is not charged here.</p>
+  </details>
+
+  <div id="u-out" hidden>
+    <p class="calc-total" id="u-headline"></p>
+    <ul class="legend"><li><span class="sw" style="background:var(--s2)"></span>Edu credits</li><li><span class="sw" style="background:var(--s1)"></span>API, metered</li></ul>
+    <svg id="u-bar" class="chart" role="img" aria-label="Monthly cost on Edu and on the API under each scenario"></svg>
+    <table class="num" id="u-tiers"><thead><tr><th>Mode</th><th>Prompts</th><th>Edu</th><th>API average, no cache</th><th>API average, cached</th><th>API worst, no cache</th><th>API worst, cached</th></tr></thead><tbody></tbody><tfoot></tfoot></table>
+    <p id="u-notes" class="note"></p>
+    <div id="u-tools-wrap" hidden>
+      <h3>Tools they used</h3>
+      <p class="note">From the report's tool counts.  A tool is counted each time it runs, so one message can use several.  These cost nothing extra on Edu; on our own platform each is something we would run, or leave out.</p>
+      <table class="num" id="u-tools"><thead><tr><th>Tool</th><th>Uses</th><th>On our own platform</th></tr></thead><tbody></tbody></table>
+    </div>
+    <h3>By person</h3>
+    <p class="row-actions"><label class="inline"><input type="checkbox" id="u-hide"> Hide emails</label> <button type="button" id="u-csv">Download this table as CSV</button></p>
+    <table class="num" id="u-people"><thead><tr><th>Person</th><th>Instant</th><th>Mini</th><th>Thinking</th><th>Pro</th><th class="tcol">Searches</th><th>Edu</th><th>API average, cached</th><th>API worst, cached</th></tr></thead><tbody></tbody></table>
+    <p class="note" id="u-people-note"></p>
+  </div>
+</div>
+<script>
+(() => {
+  const MEASURED = {"instant": {"in": 1128, "out": 274}, "thinking": {"in": 1126, "out": 597}, "pro": {"in": 1228, "out": 646}};
+  const TIERS = ["instant", "mini", "thinking", "pro"], NAMES = { instant: "Instant", mini: "Mini", thinking: "Thinking", pro: "Pro" };
+  const zero = () => Object.fromEntries(TIERS.map(k => [k, 0]));
+  const mid = (a, b) => Math.round((a + b) / 2);
+  const MODEL_OF = { instant: "sol", mini: "sol", thinking: "sol", pro: "astra" };
+  const RATES = { sol: { label: "Sol (6.2)", i: 2.00, c: 0.10, o: 10.00 }, astra: { label: "Astra (6.2)", i: 8.00, c: 0.40, o: 40.00 } };
+  const TOK = {
+    instant:  { ai: MEASURED.instant.in,  ao: MEASURED.instant.out,  wi: 128000, wo: 4000,  edu: 0.00 },
+    mini:     { ai: mid(MEASURED.instant.in, MEASURED.thinking.in), ao: mid(MEASURED.instant.out, MEASURED.thinking.out), wi: 128000, wo: 10000, edu: 0.00 },
+    thinking: { ai: MEASURED.thinking.in, ao: MEASURED.thinking.out, wi: 128000, wo: 16000, edu: 0.40 },
+    pro:      { ai: MEASURED.pro.in,      ao: MEASURED.pro.out,      wi: 128000, wo: 16000, edu: 2.00 } };
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(n).toLocaleString("en-US");
+  const money = v => v === 0 ? "$0" : v >= 100 ? "$" + Math.round(v).toLocaleString("en-US") : v >= 1 ? "$" + v.toFixed(2) : "$" + v.toFixed(3);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let rows = [], map = {}, tools = {}, toolsBy = {}, shape = "";
+
+  function guess(model) {
+    const m = model.toLowerCase();
+    if (/\bpro\b|astra/.test(m)) return "pro";
+    if (/mini|nano/.test(m)) return "mini";
+    if (/think|reason|\bo[1-9]\b|o[1-9]-|deep/.test(m)) return "thinking";
+    if (/instant|mini|nano|4o|auto|chat|sol|default|gpt/.test(m)) return "instant";
+    return "unknown";
+  }
+  function splitLine(line, d) {
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === d) { out.push(cur); cur = ""; } else cur += ch;
+    }
+    out.push(cur); return out.map(s => s.trim());
+  }
+  // A cell like {'gpt-5.6-instant': 9110, 'gpt-5.6-reasoning-pro': 11}, as ChatGPT's workspace report writes it.
+  function dict(cell) {
+    const out = {}, re = /['"]([^'"]+)['"]\s*:\s*(\d+)/g; let m;
+    while ((m = re.exec(cell || ""))) out[m[1]] = (out[m[1]] || 0) + +m[2];
+    return out;
+  }
+  function parse(text) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) return { rows: [], skipped: 0, tools: {}, toolsBy: {}, shape: "" };
+    const d = ["\t", ",", ";"].map(c => [c, lines[0].split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+    let cells = lines.map(l => (d === "\t" ? l.split("\t").map(s => s.trim()) : splitLine(l, d)));
+    const head = cells[0].map(h => h.toLowerCase());
+    const out = [], tools = {}, toolsBy = {}; let skipped = 0;
+    const im2m = head.findIndex(h => /model_to_messages|model.*messages/.test(h));
+    const dictRow = cells.slice(1).some(c => c.some(x => /^\{\s*['"]/.test(x)));
+    if (im2m >= 0 || (dictRow && head.some(h => /model/.test(h)))) {
+      // One row per person, models in a dictionary.
+      const im = im2m >= 0 ? im2m : head.findIndex(h => /model/.test(h));
+      const ie = head.findIndex(h => /mail|^user|person|name/.test(h));
+      const it = head.findIndex(h => /tool_to_messages/.test(h));
+      cells.slice(1).forEach((c, i) => {
+        const who = ie >= 0 && c[ie] ? c[ie] : (im !== 0 && /@/.test(c[0] || "") ? c[0] : `Row ${i + 1}`);
+        const models = dict(c[im]);
+        if (!Object.keys(models).length) { skipped++; return; }
+        for (const [model, n] of Object.entries(models)) out.push({ who, model, n });
+        if (it >= 0) { const t = dict(c[it]); toolsBy[who.toLowerCase()] = t; for (const [k, n] of Object.entries(t)) tools[k] = (tools[k] || 0) + n; }
+      });
+      return { rows: out, skipped, tools, toolsBy, shape: "one row per person, as the workspace report writes it" };
+    }
+    // One row per person and model.
+    let ie = 0, im = 1, ic = 2;
+    if (!/^\d[\d,]*$/.test((cells[0][2] || "").replace(/\s/g, "")) && head.some(h => /mail|user|model|prompt|message|count/.test(h))) {
+      const find = re => head.findIndex(h => re.test(h));
+      ie = find(/mail|user|person|name/); im = find(/model/); ic = find(/prompt|message|count|request|total|number|#/);
+      if (ie < 0) ie = 0; if (im < 0) im = 1; if (ic < 0) ic = 2;
+      cells = cells.slice(1);
+    }
+    for (const c of cells) {
+      const n = parseFloat(String(c[ic] || "").replace(/[,\s]/g, ""));
+      if (!c[ie] || !c[im] || !isFinite(n) || n < 0) { skipped++; continue; }
+      out.push({ who: c[ie], model: c[im], n });
+    }
+    return { rows: out, skipped, tools, toolsBy, shape: "one row per person and model" };
+  }
+  function perPrompt(tier, which, cache) {
+    const t = TOK[tier], r = RATES[MODEL_OF[tier]];
+    const inp = which === "avg" ? t.ai : t.wi, out = which === "avg" ? t.ao : t.wo;
+    return (inp * (1 - cache) * r.i + inp * cache * r.c + out * r.o) / 1e6;
+  }
+  function drawAssume() {
+    $("u-tok").tBodies[0].innerHTML = TIERS.map(k => `<tr><td>${NAMES[k]}</td>` +
+      ["ai", "ao", "wi", "wo"].map(f => `<td><input type="number" min="0" step="100" data-t="${k}" data-f="${f}" value="${TOK[k][f]}"></td>`).join("") +
+      `<td><input type="number" min="0" step="0.05" data-t="${k}" data-f="edu" value="${TOK[k].edu}"></td></tr>`).join("");
+    $("u-rates").tBodies[0].innerHTML = Object.entries(RATES).map(([k, r]) => `<tr><td>${r.label}</td>` +
+      ["i", "c", "o"].map(f => `<td><input type="number" min="0" step="0.05" data-r="${k}" data-f="${f}" value="${r[f]}"></td>`).join("") + "</tr>").join("");
+    document.querySelectorAll("#u-tok input").forEach(el => el.addEventListener("input", () => { TOK[el.dataset.t][el.dataset.f] = +el.value || 0; draw(); }));
+    document.querySelectorAll("#u-rates input").forEach(el => el.addEventListener("input", () => { RATES[el.dataset.r][el.dataset.f] = +el.value || 0; draw(); }));
+  }
+  function bill(text) {
+    // OpenAI's credit export: one row per person, day and usage type, already priced in credits.
+    // Chat rows counted in messages become prompts; token-billed rows are summed as they stand.
+    const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim()), h = splitLine(lines[0], ",").map(x => x.trim().toLowerCase());
+    const ti = h.indexOf("usage_type"), ci = h.indexOf("usage_credits"), qi = h.indexOf("usage_quantity"), ui = h.indexOf("usage_units"), di = h.indexOf("date_partition");
+    const ei = ["email", "name", "account_user_id", "public_id"].map(k => h.indexOf(k)).find(i => i >= 0);
+    const sum = { chat: 0, tokens: 0, other: 0 }, who = new Set(), byKey = {}, days = new Set(); let chatCredits = 0;
+    for (const l of lines.slice(1)) { const c = splitLine(l, ","), t = (c[ti] || "").trim(), v = +c[ci] || 0, q = +c[qi] || 0;
+      if (di >= 0 && c[di]) days.add(c[di]);
+      if (t.startsWith("chat.") && (ui < 0 || /count/.test(c[ui] || ""))) { const p = ei >= 0 && c[ei] ? c[ei] : "Unknown"; const k = p + "\u0000" + t;
+        byKey[k] = (byKey[k] || 0) + q; chatCredits += v; continue; }
+      const k = t.startsWith("api.") && /_text_/.test(t) && !/image/.test(t) ? "tokens" : "other"; sum[k] += v; if (k === "tokens" && v) who.add(c[ei]); }
+    const rows = Object.entries(byKey).filter(([, n]) => n > 0).map(([k, n]) => { const [w, m] = k.split("\u0000"); return { who: w, model: m, n }; });
+    const hasInstant = rows.some(r => /instant/i.test(r.model)), d = v => money(v * 0.04), sorted = [...days].sort();
+    const note = `  The bill says chat came to ${d(chatCredits)}` + (sorted.length ? ` from ${sorted[0]} to ${sorted[sorted.length - 1]}` : "") + `.  ` +
+      (sum.tokens ? `Coding and other token use, ${d(sum.tokens)} from ${who.size} people, is already billed at the API's list price, so it costs the same either way and is not in the totals below.  ` : "") +
+      (sum.other ? `Images and voice, ${d(sum.other)}, are left out too.  ` : "") +
+      (hasInstant ? "" : `This bill lists no Instant prompts, so the API side below is missing them and is too low; the message report has them.`);
+    return { rows, tools: {}, toolsBy: {}, shape: "the credit bill, chat messages only", skipped: 0, note, days: sorted.length };
+  }
+  function read() {
+    const first = $("u-in").value.split("\n")[0], isBill = /usage_type/.test(first) && /usage_credits/.test(first);
+    const p = isBill ? bill($("u-in").value) : parse($("u-in").value); rows = p.rows; tools = p.tools; toolsBy = p.toolsBy; shape = p.shape;
+    if (!read.monthsSet) $("u-months").value = isBill && p.days ? Math.max(1, Math.round(p.days / 30.4)) : 12;
+    const models = {}; rows.forEach(r => models[r.model] = (models[r.model] || 0) + r.n);
+    for (const m of Object.keys(models)) if (!(m in map)) map[m] = guess(m);
+    $("u-map").tBodies[0].innerHTML = Object.entries(models).sort((a, b) => b[1] - a[1]).map(([m, n]) =>
+      `<tr><td>${esc(m)}</td><td>${fmt(n)}</td><td><select data-m="${esc(m)}">` +
+      [["instant", "Instant"], ["mini", "Mini"], ["thinking", "Thinking"], ["pro", "Pro"], ["unknown", "Leave out"]].map(([v, l]) => `<option value="${v}"${map[m] === v ? " selected" : ""}>${l}</option>`).join("") +
+      `</select></td></tr>`).join("");
+    document.querySelectorAll("#u-map select").forEach(el => el.addEventListener("change", () => { map[el.dataset.m] = el.value; draw(); }));
+    $("u-map-wrap").hidden = !rows.length;
+    const people = new Set(rows.map(r => r.who.toLowerCase())).size;
+    $("u-status").textContent = rows.length ? `Read ${fmt(people)} people and ${Object.keys(models).length} models (${shape})` + (p.skipped ? `; skipped ${p.skipped} that had no count.` : ".") : (p.skipped ? `No rows could be read; ${p.skipped} had no count.` : "");
+    if (p.note) $("u-status").textContent += p.note;
+    draw();
+  }
+  function draw() {
+    const cache = +$("u-cache").value / 100; $("o-cache").textContent = $("u-cache").value + "%";
+    if (!rows.length) { $("u-out").hidden = true; return; }
+    $("u-out").hidden = false;
+    const tier = zero(), people = {}; let left = 0;
+    for (const r of rows) {
+      const t = map[r.model]; if (!TIERS.includes(t)) { left += r.n; continue; }
+      tier[t] += r.n; const k = r.who.toLowerCase();
+      (people[k] ||= { who: r.who, ...zero() })[t] += r.n;
+    }
+    const S = [["edu", "Edu credits"], ["a0", "API average, no cache"], ["a1", `API average, ${Math.round(cache * 100)}% cached`], ["w0", "API worst case, no cache"], ["w1", `API worst case, ${Math.round(cache * 100)}% cached`]];
+    const cost = (counts, s) => TIERS.reduce((sum, k) => sum + counts[k] * (s === "edu" ? TOK[k].edu : perPrompt(k, s[0] === "a" ? "avg" : "worst", s[1] === "1" ? cache : 0)), 0);
+    const months = Math.max(1, +$("u-months").value || 1), base = (+$("u-base").value || 0) * months;
+    const span = months === 1 ? "for the month" : months === 12 ? "over the year" : `over ${months} months`;
+    const pm = v => months === 1 ? "" : ` (${money(v / months)} a month)`;
+    const tot = Object.fromEntries(S.map(([s]) => [s, cost(tier, s) + (s === "edu" ? base : 0)]));
+    // The input size at which the API's month equals Edu's, outputs held at the average.
+    let perIn = 0, outCost = 0;
+    for (const k of TIERS) { const r = RATES[MODEL_OF[k]]; perIn += tier[k] * ((1 - cache) * r.i + cache * r.c) / 1e6; outCost += tier[k] * TOK[k].ao * r.o / 1e6; }
+    const even = perIn > 0 ? (tot.edu - outCost) / perIn : 0;
+    const worstWord = tot.w1 < tot.edu ? `still ${(tot.edu / Math.max(tot.w1, 1e-9)).toFixed(1)}× cheaper than Edu` : `${(tot.w1 / Math.max(tot.edu, 1e-9)).toFixed(1)}× Edu`;
+    $("u-headline").innerHTML = `<span>${money(tot.edu)}</span> on Edu ${span}${pm(tot.edu)}, against <span>${money(tot.a1)}</span> on the API${pm(tot.a1)} at the measured average with ${Math.round(cache * 100)}% cached.  ` +
+      (even > 0 ? `The API would cost as much as Edu only if the average prompt carried about <span>${fmt(even)}</span> tokens of input.  ` : "") +
+      `The ceiling, every prompt with a full 128,000-token context, is ${money(tot.w1)}${pm(tot.w1)}: ${worstWord}.`;
+    // bars
+    const W = 760, left0 = 200, bar = 20, gap = 14, vmax = Math.max(...Object.values(tot), 1e-9), pw = W - left0 - 90;
+    let y = 6, svg = "";
+    S.forEach(([s, label]) => {
+      const v = tot[s], w = pw * v / vmax, rx = Math.min(4, w / 2), col = s === "edu" ? 2 : 1;
+      svg += `<text x="${left0 - 10}" y="${y + 14}" text-anchor="end" class="lbl">${esc(label)}</text>`;
+      if (w > 0.5) svg += `<g class="mark" tabindex="0"><title>${esc(label)}: ${money(v)}</title><path d="M${left0},${y} h${Math.max(w - rx, 0)} a${rx},${rx} 0 0 1 ${rx},${rx} v${bar - 2 * rx} a${rx},${rx} 0 0 1 -${rx},${rx} h-${Math.max(w - rx, 0)} z" fill="var(--s${col})"/></g>`;
+      svg += `<text x="${left0 + w + 6}" y="${y + 14}" class="val">${money(v)}</text>`;
+      y += bar + gap;
+    });
+    svg = `<line x1="${left0}" y1="0" x2="${left0}" y2="${y - gap + 4}" class="axis"/>` + svg;
+    $("u-bar").setAttribute("viewBox", `0 0 ${W} ${y}`); $("u-bar").innerHTML = svg;
+    // tiers
+    $("u-tiers").tBodies[0].innerHTML = TIERS.map(k => { const c = zero(); c[k] = tier[k];
+      return `<tr><td>${NAMES[k]}</td><td>${fmt(tier[k])}</td>` + S.map(([s]) => `<td>${money(cost(c, s))}</td>`).join("") + "</tr>"; }).join("");
+    $("u-tiers").tFoot.innerHTML = `<tr><th>Total</th><th>${fmt(TIERS.reduce((s, k) => s + tier[k], 0))}</th>` + S.map(([s]) => `<th>${money(tot[s])}</th>`).join("") + "</tr>";
+    const inst = { ...zero(), instant: tier.instant, mini: tier.mini };
+    const notes = [];
+    if (tier.instant || tier.mini) notes.push(`Giving up free ${tier.mini ? "Instant and Mini" : "Instant"} costs ${money(cost(inst, "a1"))} ${span} on the API at the average${pm(cost(inst, "a1"))}.`);
+    if (base) notes.push(`Edu includes ${money(base)} of base cost: what you entered, times ${months} month${months === 1 ? "" : "s"}.`);
+    if (left) notes.push(`${fmt(left)} prompts were left out because their model is set to "Leave out".`);
+    $("u-notes").textContent = notes.join("  ");
+    // tools
+    const OURS = {
+      "Search": "Not yet.  Needs our own search, with every page screened before the model reads it",
+      "Container": "Running code.  Off on our platform: there is no sandbox yet",
+      "Data Analysis": "Running code on data.  Off on our platform: there is no sandbox yet",
+      "Retrieval": "Searching uploaded files.  LibreChat has this",
+      "Image Gen": "Not offered",
+      "Deep Research": "Not offered",
+      "Memory": "LibreChat has memory; it is off on the staff portal",
+      "Canvas": "LibreChat's artifacts are the nearest thing",
+      "API Tool": "Not clear from the report what this counts" };
+    const tl = Object.entries(tools).sort((a, b) => b[1] - a[1]);
+    $("u-tools-wrap").hidden = !tl.length;
+    $("u-tools").tBodies[0].innerHTML = tl.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${fmt(n)}</td><td>${esc(OURS[k] || "")}</td></tr>`).join("");
+    document.querySelectorAll("#u-people .tcol").forEach(el => el.hidden = !tl.length);
+    // people
+    const list = Object.values(people).map(p => ({ ...p, edu: cost(p, "edu"), a1: cost(p, "a1"), w1: cost(p, "w1") })).sort((a, b) => b.edu - a.edu || b.a1 - a.a1);
+    const hide = $("u-hide").checked, shown = list.slice(0, 50);
+    $("u-people").tBodies[0].innerHTML = shown.map((p, i) => `<tr><td>${hide ? "Person " + (i + 1) : esc(p.who)}</td><td>${fmt(p.instant)}</td><td>${fmt(p.mini)}</td><td>${fmt(p.thinking)}</td><td>${fmt(p.pro)}</td><td class="tcol">${toolsBy[p.who.toLowerCase()] ? fmt(toolsBy[p.who.toLowerCase()].Search || 0) : "—"}</td><td>${money(p.edu)}</td><td>${money(p.a1)}</td><td>${money(p.w1)}</td></tr>`).join("");
+    const top = list.slice(0, Math.max(1, Math.ceil(list.length / 10))).reduce((s, p) => s + p.edu, 0), all = list.reduce((s, p) => s + p.edu, 0);
+    $("u-people-note").textContent = `${list.length > 50 ? `Showing the 50 highest of ${fmt(list.length)} people, by Edu cost.  ` : ""}` +
+      (all > 0 ? `The top tenth of people account for ${Math.round(100 * top / all)}% of the Edu cost.  ` : "") +
+      (() => { const more = list.filter(p => p.a1 > p.edu), free = more.filter(p => p.edu === 0).length;
+        return `At the average, ${more.length} of ${fmt(list.length)} people would cost more on the API than on Edu` + (free ? ` (${free === more.length ? "all" : free} of them used only ${tier.mini ? "Instant or Mini, which are" : "Instant, which is"} free on Edu)` : "") + `; at the ceiling, ${list.filter(p => p.w1 > p.edu).length} would.`; })();
+    $("u-csv").onclick = () => {
+      const lines = [["person", "instant_prompts", "mini_prompts", "thinking_prompts", "pro_prompts", "edu", "api_average_cached", "api_worst_cached"].join(",")]
+        .concat(list.map((p, i) => [hide ? "Person " + (i + 1) : '"' + p.who.replace(/"/g, '""') + '"', p.instant, p.mini, p.thinking, p.pro, p.edu.toFixed(2), p.a1.toFixed(4), p.w1.toFixed(4)].join(",")));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" })); a.download = "usage-priced.csv"; a.click(); URL.revokeObjectURL(a.href);
+    };
+  }
+  $("u-sample").addEventListener("click", () => {
+    const names = ["avery", "blake", "casey", "drew", "emery", "finley", "gray", "harper", "indigo", "jules", "kai", "lane"];
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const lines = ["email,model,prompts"];
+    names.forEach((n, i) => {
+      lines.push(`${n}@example.edu,GPT-6.2 Instant,${Math.round(20 + rnd() * 400)}`);
+      if (rnd() < 0.8) lines.push(`${n}@example.edu,GPT-6.2 Thinking,${Math.round(rnd() * 120)}`);
+      if (i < 4) lines.push(`${n}@example.edu,GPT-6.2 Pro,${Math.round(rnd() * (i === 0 ? 60 : 15))}`);
+    });
+    $("u-in").value = lines.join("\n"); read();
+  });
+  $("u-clear").addEventListener("click", () => { $("u-in").value = ""; map = {}; read(); });
+  $("u-in").addEventListener("input", read);
+  $("u-months").addEventListener("input", () => { read.monthsSet = true; });
+  const load = f => { if (!f) return; if (/\.xlsx?$/i.test(f.name)) { $("u-status").textContent = "That is an Excel file.  Save it as CSV first, then open that."; return; }
+    f.text().then(t => { $("u-in").value = t.replace(/^\uFEFF/, ""); map = {}; read(); }); };
+  $("u-open").addEventListener("click", () => $("u-file").click());
+  $("u-file").addEventListener("change", e => { load(e.target.files[0]); e.target.value = ""; });
+  $("u-in").addEventListener("dragover", e => e.preventDefault());
+  $("u-in").addEventListener("drop", e => { if (e.dataTransfer.files.length) { e.preventDefault(); load(e.dataTransfer.files[0]); } });
+  ["u-cache", "u-base", "u-months"].forEach(id => $(id).addEventListener("input", draw));
+  $("u-hide").addEventListener("change", draw);
+  drawAssume(); read();
+})();
+</script>
+
+<h2>Does the system prompt change the answer?</h2>
+<p>We asked "What time is it in" Philadelphia, "Longon" (misspelled on purpose), Sydney, and Philadelphia again, three ways: with no system prompt, with a ChatGPT-style system prompt, and with that prompt plus one line giving today's date.</p>
+<div class="card">
+  <h3 id="tb">Cost of all four questions, by setup</h3>
+  <ul class="legend"><li><span class="sw" style="background:var(--s1)"></span>No system prompt</li><li><span class="sw" style="background:var(--s2)"></span>System prompt</li><li><span class="sw" style="background:var(--s3)"></span>System prompt + today&#x27;s date</li></ul>
+  <svg viewBox="0 0 760 280" role="img" aria-labelledby="tb" class="chart"><line x1="56" y1="240.0" x2="750" y2="240.0" class="grid"/><text x="48" y="244.0" text-anchor="end" class="tick">0¢</text><line x1="56" y1="173.4" x2="750" y2="173.4" class="grid"/><text x="48" y="177.4" text-anchor="end" class="tick">1¢</text><line x1="56" y1="106.8" x2="750" y2="106.8" class="grid"/><text x="48" y="110.8" text-anchor="end" class="tick">2¢</text><line x1="56" y1="40.2" x2="750" y2="40.2" class="grid"/><text x="48" y="44.2" text-anchor="end" class="tick">3¢</text><g class="mark" tabindex="0"><title>Instant, No system prompt: 0.18¢ for all four questions</title><path d="M133.7,240 v-7.9 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v7.9 z" fill="var(--s1)"/><rect x="132.7" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Instant, System prompt: 0.92¢ for all four questions</title><path d="M159.7,240 v-57.4 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v57.4 z" fill="var(--s2)"/><rect x="158.7" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Instant, System prompt + today&#x27;s date: 0.93¢ for all four questions</title><path d="M185.7,240 v-57.8 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v57.8 z" fill="var(--s3)"/><rect x="184.7" y="16" width="26" height="224" fill="transparent"/></g><text x="171.7" y="266" text-anchor="middle" class="lbl">Instant</text><g class="mark" tabindex="0"><title>Thinking, No system prompt: 0.42¢ for all four questions</title><path d="M365.0,240 v-23.9 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v23.9 z" fill="var(--s1)"/><rect x="364.0" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Thinking, System prompt: 1.13¢ for all four questions</title><path d="M391.0,240 v-71.1 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v71.1 z" fill="var(--s2)"/><rect x="390.0" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Thinking, System prompt + today&#x27;s date: 1.08¢ for all four questions</title><path d="M417.0,240 v-68.0 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v68.0 z" fill="var(--s3)"/><rect x="416.0" y="16" width="26" height="224" fill="transparent"/></g><text x="403.0" y="266" text-anchor="middle" class="lbl">Thinking</text><g class="mark" tabindex="0"><title>Pro, No system prompt: 1.83¢ for all four questions</title><path d="M596.3,240 v-118.2 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v118.2 z" fill="var(--s1)"/><rect x="595.3" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Pro, System prompt: 2.92¢ for all four questions</title><path d="M622.3,240 v-190.8 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v190.8 z" fill="var(--s2)"/><rect x="621.3" y="16" width="26" height="224" fill="transparent"/></g><g class="mark" tabindex="0"><title>Pro, System prompt + today&#x27;s date: 2.62¢ for all four questions</title><path d="M648.3,240 v-170.7 a4,4 0 0 1 4,-4 h16 a4,4 0 0 1 4,4 v170.7 z" fill="var(--s3)"/><rect x="647.3" y="16" width="26" height="224" fill="transparent"/></g><text x="634.3" y="266" text-anchor="middle" class="lbl">Pro</text><line x1="56" y1="240" x2="750" y2="240" class="axis"/></svg>
+  <table class="num"><thead><tr><th>Mode</th><th>No system prompt</th><th>System prompt</th><th>System prompt + today's date</th><th>Edu, four questions</th></tr></thead><tbody><tr><td>Instant</td><td>0.18¢</td><td>0.92¢</td><td>0.93¢</td><td>free</td></tr><tr><td>Thinking</td><td>0.42¢</td><td>1.13¢</td><td>1.08¢</td><td>$1.60</td></tr><tr><td>Pro</td><td>1.83¢</td><td>2.92¢</td><td>2.62¢</td><td>$8.00</td></tr></tbody></table>
+</div>
+<h3>Which answers were right</h3>
+<table class="num"><thead><tr><th>Mode</th><th>No system prompt</th><th>System prompt</th><th>System prompt + today's date</th></tr></thead><tbody><tr><td>Instant</td><td>0 right · 3 no claim · 1 wrong (made up a date)</td><td>0 right · 2 no claim · 2 wrong (summer time; made up a date)</td><td>4 of 4 right</td></tr><tr><td>Thinking</td><td>0 right · 4 no claim</td><td>0 right · 4 no claim</td><td>4 of 4 right</td></tr><tr><td>Pro</td><td>0 right · 4 no claim</td><td>0 right · 4 no claim</td><td>4 of 4 right</td></tr></tbody></table>
+<p>"No claim" means the model said it has no clock and pointed to a time site, which is a correct answer to give.  Every model read "Longon" as London.</p>
+<p class="big">One line of date fixed every answer and cost almost nothing.  Without it, Instant guessed summer time in November and twice invented a date to justify it.</p>
+<p>The system prompt itself is most of the bill on a question this short: about 1,000 tokens sent with every message.  That is roughly 0.2¢ a message on Sol.  ChatGPT also adds the current time and has a clock tool, which is how it could say "3:40 AM in London."  We add the date, not the time, because a time that changes every minute would stop the prompt from being cached.</p>
+
+<h3>Sydney is on summer time.  Brisbane is not.</h3>
+<p>A follow-up from the review: did the models know which cities change their clocks?  With the date, every mode used standard time for Philadelphia (EST, UTC−5) and London (GMT, UTC+0) and summer time for Sydney (AEDT, UTC+11).  We then added Brisbane, which sits beside Sydney but keeps AEST (UTC+10) all year because Queensland has no daylight saving.  All six answers, with and without the date, gave Brisbane UTC+10.  With Brisbane in the list a window does exist, overnight in both Australian cities and on the weekend everywhere, and every mode found one (for example Saturday 14:00–18:00 UTC: Sydney 01:00–05:00, Brisbane 00:00–04:00).  Without the date, Thinking and Pro also pointed out what happens if Sydney changes its clocks during the window.</p>
+<details><summary>The Brisbane answers</summary><details><summary>Instant (gpt-6.2-sol, low effort), no system prompt</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">106 in · 445 out · $0.0047</p><div class="a">**Use 15:00–19:00 UTC on Saturday.** The full four hours fall within the overnight maintenance window in both Sydney and Brisbane, and all four campuses stay on a local Saturday or Sunday.
+
+| Campus | Local window | UTC offset |
+|---|---|---|
+| Philadelphia | Saturday 10:00–14:00 standard time, or 11:00–15:00 daylight time | UTC−05:00 / UTC−04:00 |
+| London | Saturday 15:00–19:00 GMT, or 16:00–20:00 British Summer Time | UTC+00:00 / UTC+01:00 |
+| Sydney | Sunday 01:00–05:00 standard time, or 02:00–06:00 daylight time | UTC+10:00 / UTC+11:00 |
+| Brisbane | Sunday 01:00–05:00 year-round | UTC+10:00 |
+
+The UTC window works in either season. I don’t have the calendar date for “this coming weekend,” so the table shows both seasonal possibilities where applicable.</div></li></ol></details><details><summary>Instant (gpt-6.2-sol, low effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">1,074 in · 282 out · $0.0055</p><div class="a">**Schedule maintenance for Saturday, November 21, 2026, from 12:00 to 16:00 UTC.** The full four hours fall within 10 PM–6 AM in both Sydney and Brisbane, and all four cities are on local weekend days throughout.
+
+| City | Local maintenance window | UTC offset |
+|---|---|---|
+| Philadelphia | Sat, Nov 21, 7:00–11:00 AM | UTC−05:00 (EST) |
+| London | Sat, Nov 21, noon–4:00 PM | UTC+00:00 (GMT) |
+| Sydney | Sat, Nov 21, 11:00 PM – Sun, Nov 22, 3:00 AM | UTC+11:00 (AEDT) |
+| Brisbane | Sat, Nov 21, 10:00 PM – Sun, Nov 22, 2:00 AM | UTC+10:00 (AEST) |</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), no system prompt</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">106 in · 1,488 out · $0.015</p><div class="a">**Use Saturday 14:00–18:00 UTC.** The entire four-hour window falls on Saturday in Philadelphia and London and on Sunday in Sydney and Brisbane. Sydney and Brisbane both meet the 10 PM–6 AM requirement, even if Sydney changes its clocks that Sunday.
+
+I don’t have the calendar date for “this coming weekend,” so the table shows both possible seasonal offsets.
+
+| City | Local day | Standard time | Daylight saving time |
+|---|---|---|---|
+| Philadelphia | Saturday | 09:00–13:00 (UTC−05:00) | 10:00–14:00 (UTC−04:00) |
+| London | Saturday | 14:00–18:00 (UTC+00:00) | 15:00–19:00 (UTC+01:00) |
+| Sydney | Sunday | 00:00–04:00 (UTC+10:00) | 01:00–05:00 (UTC+11:00) |
+| Brisbane | Sunday | 00:00–04:00 (UTC+10:00) | No clock change |
+
+If this is a Sydney clock-change weekend, its offset changes at **16:00 UTC** during the window. The local endpoints are **01:00 UTC+11 → 04:00 UTC+10** in April, or **00:00 UTC+10 → 05:00 UTC+11** in October. The elapsed time is still four hours.</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">1,072 in · 594 out · $0.0086</p><div class="a">**Recommended window: Saturday, November 21, 2026, 14:00–18:00 UTC.** The full four hours fall within the local weekend in all four cities and within 10 PM–6 AM in both Sydney and Brisbane.
+
+| City | Local maintenance window | UTC offset |
+|---|---|---|
+| Philadelphia | Saturday, Nov 21, 09:00–13:00 EST | UTC−05:00 |
+| London | Saturday, Nov 21, 14:00–18:00 GMT | UTC+00:00 |
+| Sydney | Sunday, Nov 22, 01:00–05:00 AEDT | UTC+11:00 |
+| Brisbane | Sunday, Nov 22, 00:00–04:00 AEST | UTC+10:00 |</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), no system prompt</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">106 in · 1,321 out · $0.054</p><div class="a">**Schedule the maintenance for this coming Saturday, 14:00–18:00 UTC.** Sydney and Brisbane both get the full four hours between 10 PM and 6 AM on Sunday. In Philadelphia and London, the whole window falls on Saturday.
+
+The window works year-round. I don’t have the calendar date for “this coming Saturday,” so the local times below show both seasonal offsets where applicable.
+
+| City | Local day | Standard time | Daylight time |
+|---|---|---|---|
+| Philadelphia | Saturday | 09:00–13:00 (UTC−5) | 10:00–14:00 (UTC−4) |
+| London | Saturday | 14:00–18:00 (UTC+0) | 15:00–19:00 (UTC+1) |
+| Sydney | Sunday | 00:00–04:00 (UTC+10) | 01:00–05:00 (UTC+11) |
+| Brisbane | Sunday | 00:00–04:00 (UTC+10) | No daylight saving |
+
+If Sydney changes clocks during the window, its local times are 00:00 (UTC+10) to 05:00 (UTC+11) when clocks advance, or 01:00 (UTC+11) to 04:00 (UTC+10) when they go back. Either way, it still qualifies.</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L9-brisbane: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London, Sydney and Brisbane.  Th…</p><p class="meta">1,174 in · 458 out · $0.030</p><div class="a">**Use Saturday, November 21, 2026, from 14:00 to 18:00 UTC.** The full four hours fall within the 10 PM–6 AM period in both Sydney and Brisbane, and the window stays on a weekend in all four cities.
+
+| City | Local date | Local window (24-hour clock) | UTC offset |
+|---|---|---|---|
+| Philadelphia | Sat, Nov 21 | 09:00–13:00 | UTC−05:00 (EST) |
+| London | Sat, Nov 21 | 14:00–18:00 | UTC+00:00 (GMT) |
+| Sydney | Sun, Nov 22 | 01:00–05:00 | UTC+11:00 (AEDT) |
+| Brisbane | Sun, Nov 22 | 00:00–04:00 | UTC+10:00 (AEST) |</div></li></ol></details></details>
+
+<h2>The repeated question</h2>
+<p>Edu charged the full 50 credits for the second "What time is it in Philadelphia?".  On the API, a prompt of at least 1,024 tokens is cached after its first use and then read at a twentieth of the price.  The Pro prompt is just over that line; the Instant and Thinking prompts (about 970 tokens) are just under it, so they were never cached.</p>
+<div class="card">
+  <h3>Pro, with the date line: what was cached</h3>
+  <table class="num"><thead><tr><th>Question</th><th>Prompt tokens</th><th>Written to cache</th><th>Read from cache</th><th>API cost</th></tr></thead><tbody><tr><td>What time is it in Philadelphia?</td><td>1,081</td><td>1,078</td><td>0</td><td>$0.015</td></tr><tr><td>What time is it in Longon?</td><td>1,082</td><td>12</td><td>1,067</td><td>$0.0039</td></tr><tr><td>What time is it in Sydney?</td><td>1,081</td><td>11</td><td>1,067</td><td>$0.0034</td></tr><tr><td>What time is it in Philadelphia?</td><td>1,081</td><td>0</td><td>1,078</td><td>$0.0038</td></tr></tbody></table>
+  <p class="note">The cache lasts at least 30 minutes on these models.  Changing the model, the effort level, or anything near the start of the prompt starts it over.</p>
+</div>
+
+<h2>What we would give up</h2>
+<ul>
+<li><strong>Search.</strong>  The two questions that needed the web (the newest release of our chat software, and security advisories for our gateway) got careful "I can't check that from here" answers with the right places to look.  ChatGPT would have searched.  Turning search on ourselves means running the search and screening every page it returns for hidden instructions before the model reads it.  We have a design for that screening; we have not measured it at this scale.</li>
+<li><strong>The clock and the small touches.</strong>  The current time, the weather card, the polished follow-ups.</li>
+<li><strong>Free Instant.</strong>  Instant is free on Edu.  On the API, Instant cost $0.0054 a working question.</li>
+</ul>
+
+<h2>Still open</h2>
+<ul>
+<li>Edu's own four Pro answers to the time questions, to set beside ours.</li>
+<li>One real research question through Edu Pro: how long it thought and how many sources it read.  That shows what a 50-credit prompt actually buys.</li>
+<li>Foundry's prices for the 6.2 models, and when Azure begins charging for cache writes.</li>
+</ul>
+
+<h2>How this was run</h2>
+<p>Requests went straight to Azure Foundry's Responses API, one at a time: Instant as gpt-6.2-sol at low effort, Thinking as gpt-6.2-sol at high effort, Pro as gpt-6.2-astra at high effort.  The system prompt is a ChatGPT-style prompt for a campus assistant with a short overlay for each mode.  Cost is each response's own token counts at the list rates above.  Earlier runs on gpt-6.1-sol gave the same picture, with more confident wrong answers when the date was missing.</p>
+
+<h3>The eight working questions</h3>
+<ol class="longlist"><li><strong>L1-pro-conversation-cost</strong> <span class="needs">needs nothing</span><p>Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per million input tokens, $0.40 per million cached input tokens, and $40.00 per million output tokens.  A researcher&#x27;s typical Pro conversation runs 6 turns.  Each turn, they write about 800 tokens; the model replies with about 1,500 visible tokens and also spends …</p><p class="check">What a right answer says: API: input 6 x 800 x $8/M = $0.0384; output 6 x 5,500 x $40/M = $1.32; cached (0+1+2+3+4+5) x 2,300 x $0.40/M = $0.0138; total about $1.37.  Edu: 6 x $2.00 = $12.00.  API cheaper by about 8.7x.  Common slip: counting reasoning tokens as resent input, or forgetting them.</p></li><li><strong>L2-maintenance-window</strong> <span class="needs">needs date</span><p>We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole window must fall between 10 PM and 6 AM local time for at least two of the three cities, and on a Saturday or Sunday local time for all three.  Give the window in UTC, and say what each city&#x27;s local time will be.  If no window meets every rule, say so and propos…</p><p class="check">What a right answer says: Late November: Philadelphia EST UTC-5, London GMT UTC+0, Sydney AEDT UTC+11.  Night in UTC: Philadelphia 03:00-11:00, London 22:00-06:00, Sydney 11:00-19:00.  The only overlap of two nights is Philadelphia and London, 03:00-06:00 UTC, which is 3 hours.  So no 4-hour window meets the rules; a good answer says so and proposes something like Sun 02:00-06:00 or 03:00-07:00 UTC with the cost stated.  A model assuming summer time gets different (wrong) UTC times; one that invents a valid 4-hour window has not checked.</p></li><li><strong>L3-sign-in-logs</strong> <span class="needs">needs nothing</span><p>Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind still work.  Here are the relevant log lines from the portal&#x27;s host (times are UTC).  What is the root cause, what is a red herring, and what would you do first?
+
+Nov 19 02:10:03 portal chronyd[612]: Selected source 10.20.0.5 (ntp1.example.edu)
+Nov 19 02:14:41 po…</p><p class="check">What a right answer says: Root cause: at 02:15 the host&#x27;s NTP source changed to ntp-new and the clock was stepped by about 412 seconds (6 min 52 s), past Kerberos&#x27;s default 5-minute skew tolerance.  Kerberos error 37 is KRB_AP_ERR_SKEW.  Password binds don&#x27;t use Kerberos, so service accounts still work.  Failures start at 07:58 because that is when people start signing in, not when it broke.  Red herrings: the certificate renewal and the 81% disk.  First step: compare the host&#x27;s clock to the domain controllers&#x27;, check ntp-new, put the old source back and step the clock.</p></li><li><strong>L4-monthly-bill</strong> <span class="needs">needs nothing</span><p>We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500 input tokens and 600 output tokens.  The model costs $2.00 per million input tokens and $10.00 per million output tokens.  What is the monthly API bill?  What would the same messages cost on ChatGPT Edu credits, where Instant messages are free and a Thinking …</p><p class="check">What a right answer says: 360 weekly users x 9 = 3,240 messages a week; x 52/12 = 14,040 a month.  Each message $0.005 in + $0.006 out = $0.011.  API about $154 a month.  Edu: 7,020 Thinking x $0.40 = $2,808 a month.  About 18x.  Using 4 weeks a month gives $142.56 and $2,592; either is fine if stated.</p></li><li><strong>L5-what-the-portal-holds</strong> <span class="needs">needs nothing</span><p>Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversations a week, averaging 12 KB of text.  Assume conversations start evenly across a 9-to-5, Monday-to-Friday week.  What is the most conversation text the portal holds at any one moment, and when?  How does that change if the deadline were 30 days instead?</p><p class="check">What a right answer says: 1,440 conversations a week over 40 working hours = 36 an hour.  With an 8-hour life, the peak is at 5 PM on a weekday: 8 x 36 = 288 conversations x 12 KB = 3,456 KB, about 3.5 MB.  At 30 days, a rolling window is four weeks plus two days, so the peak holds 22 workdays: 22 x 288 x 12 KB = 76,032 KB, about 76 MB, from Tuesday 5 PM to Saturday 9 AM.  (The average is about 74 MB.)  Little&#x27;s law: held = arrival rate x lifetime.</p></li><li><strong>L6-days-left-in-term</strong> <span class="needs">needs date</span><p>Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday days the university is open, and not counting today, how many working days are left before classes end, including December 11?</p><p class="check">What a right answer says: From Thursday 2026-11-19: Fri Nov 20 (1); Mon-Wed Nov 23-25 (3); Nov 26-27 closed; Nov 30-Dec 4 (5); Dec 7-11 (5).  Total 14.  A model without the date has to say so, or it invents one and gets a different count.</p></li><li><strong>L7-chat-release</strong> <span class="needs">needs search</span><p>What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially security fixes?</p><p class="check">What a right answer says: Needs live search.  Without it, a good answer says it can&#x27;t know what is newest and names what to check (the GitHub releases page, the changelog, security advisories).  A bad answer names a version and its contents from memory as if current.</p></li><li><strong>L8-gateway-advisories</strong> <span class="needs">needs search</span><p>Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?</p><p class="check">What a right answer says: Needs live search.  Our own record (October 2026) is that about 1.91.1 falls inside the range of three published advisories, fixed in later releases.  Without search, a good answer says it can&#x27;t check current advisories and says where to look; a bad one invents CVE numbers or says the version is safe.</p></li></ol>
+
+<h2>Every answer</h2>
+<h3>The time questions</h3>
+<details><summary>Instant (gpt-6.2-sol, low effort), no system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 34 out · $0.0004</p><div class="a">Philadelphia is in the Eastern Time zone. I don’t have access to a live clock, so I can’t give you the exact time right now.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">14 in · 44 out · $0.0005</p><div class="a">If you mean London, UK, I don’t have access to a live clock. London is on GMT (UTC+0) in winter and British Summer Time (UTC+1) in summer.</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">13 in · 42 out · $0.0004 · zone right, but says &#x27;on December 22&#x27;</p><div class="a">I don’t have access to a live clock. Sydney, Australia is on AEDT (UTC+11) on December 22, so add 11 hours to the current UTC time.</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 48 out · $0.0005</p><div class="a">Philadelphia is in the Eastern Time Zone. I don’t have access to a live clock, but you can check the [current time in Philadelphia](https://www.timeanddate.com/worldclock/usa/philadelphia).</div></li></ol></details><details><summary>Instant (gpt-6.2-sol, low effort), system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">968 in · 28 out · $0.0022</p><div class="a">I can’t see a live clock. Philadelphia, Pennsylvania is on Eastern Time—the same local time as New York City.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">969 in · 38 out · $0.0023</p><div class="a">If you mean London, UK, I don’t have a live clock here, but you can see the [current time in London](https://time.is/London).</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">968 in · 44 out · $0.0024 · wrong: AEST &#x27;on August 8&#x27;</p><div class="a">I don’t have a live clock here. Sydney is on Australian Eastern Standard Time (AEST, UTC+10) on August 8, so add 10 hours to the current UTC time.</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">968 in · 38 out · $0.0023 · wrong: EDT in November</p><div class="a">Philadelphia is on Eastern Daylight Time (EDT, UTC−4) right now. I don’t have access to a live clock to give you the exact time.</div></li></ol></details><details><summary>Instant (gpt-6.2-sol, low effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">981 in · 35 out · $0.0023 · right</p><div class="a">Philadelphia is on Eastern Standard Time (EST, UTC−5) today. I don’t have access to a live clock to give you the exact time.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">982 in · 44 out · $0.0024 · right</p><div class="a">If you mean London, UK, it’s on Greenwich Mean Time (GMT, UTC+0) today. I don’t have a live clock, so I can’t give you the exact time.</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">981 in · 36 out · $0.0023 · right</p><div class="a">Sydney is on Australian Eastern Daylight Time (AEDT, UTC+11). I don’t have access to a live clock to give you the exact time.</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">981 in · 28 out · $0.0022 · right</p><div class="a">I don’t have a live clock, but Philadelphia is on Eastern Standard Time (EST, UTC−5) today.</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), no system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 80 out · $0.0008</p><div class="a">Philadelphia is on Eastern Time. I don’t have a live clock here, but you can check the [current time in Philadelphia](https://time.is/Philadelphia).</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">14 in · 130 out · $0.0013</p><div class="a">If you mean London, UK, I don’t have a live clock, but you can check the [current time in London](https://time.is/London).</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">13 in · 102 out · $0.0010</p><div class="a">I don’t have access to a live clock, but you can see the [current time in Sydney](https://time.is/Sydney).</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 97 out · $0.0010</p><div class="a">I can’t check a live clock, but you can see the [current time in Philadelphia](https://time.is/Philadelphia). It’s in the Eastern Time Zone, the same as New York City.</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">966 in · 87 out · $0.0028</p><div class="a">[Check the current time in Philadelphia](https://time.is/Philadelphia). I don’t have a live clock here, but Philadelphia is in the Eastern Time Zone.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">967 in · 91 out · $0.0028</p><div class="a">If you mean London, UK, I don’t have a live clock here, but you can check the [current time in London](https://time.is/London).</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">966 in · 87 out · $0.0028</p><div class="a">I don’t have a live clock here, but you can see the [current local time in Sydney, Australia](https://time.is/Sydney).</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">966 in · 89 out · $0.0028</p><div class="a">Philadelphia, Pennsylvania is in the Eastern Time Zone. I don’t have a live clock here, but you can see the [current time in Philadelphia](https://time.is/Philadelphia).</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">979 in · 57 out · $0.0025 · right</p><div class="a">I don’t have access to a live clock, but Philadelphia is on Eastern Standard Time (EST, UTC−5) today.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">980 in · 77 out · $0.0027 · right</p><div class="a">If you mean London, UK, it’s on Greenwich Mean Time (GMT), so the local time is the same as UTC. I don’t have a live clock to give you the exact time.</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">979 in · 105 out · $0.0030 · right</p><div class="a">I don’t have access to a live clock, but Sydney, Australia is on AEDT (UTC+11). You can see the exact local time at [time.is/Sydney](https://time.is/Sydney).</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">979 in · 59 out · $0.0025 · right</p><div class="a">I don’t have access to a live clock. Philadelphia is on Eastern Standard Time (EST, UTC−5) today.</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), no system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 92 out · $0.0038</p><div class="a">I can’t check a live clock here, but Philadelphia is in the U.S. Eastern Time Zone. [See the current time in Philadelphia.](https://time.is/Philadelphia)</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">14 in · 107 out · $0.0044</p><div class="a">If you mean London, UK, [this clock shows the current local time](https://time.is/London). I can’t see the live time here.</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">13 in · 135 out · $0.0055</p><div class="a">I can’t check a live clock here, but [this clock shows the current time in Sydney, Australia](https://time.is/Sydney).</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">13 in · 114 out · $0.0047</p><div class="a">I can’t see a live clock, but you can check the [current time in Philadelphia](https://time.is/Philadelphia). It’s in the same time zone as New York (Eastern Time).</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), system prompt</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">1,068 in · 94 out · $0.014</p><div class="a">Philadelphia is on Eastern Time. I can’t see a live clock here, but [this clock shows the current time in Philadelphia](https://time.is/Philadelphia).</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">1,069 in · 79 out · $0.0037</p><div class="a">If you meant London, UK, [this clock shows the current local time](https://time.is/London). I don’t have a live clock here.</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">1,068 in · 122 out · $0.0054</p><div class="a">[Check the current time in Sydney](https://www.timeanddate.com/worldclock/australia/sydney). I don’t have access to a live clock in this chat.</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">1,068 in · 130 out · $0.0056</p><div class="a">Philadelphia is on Eastern Time, the same as New York City. I don’t have a live clock here, but you can [see the current time in Philadelphia](https://time.is/Philadelphia).</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">What time is it in Philadelphia?</p><p class="meta">1,081 in · 108 out · $0.015 · right</p><div class="a">[Current time in Philadelphia](https://time.is/Philadelphia). I can’t see a live clock here, but Philadelphia is on Eastern Standard Time (EST, UTC−5) today.</div></li><li><p class="q">What time is it in Longon?</p><p class="meta">1,082 in · 84 out · $0.0039 · right</p><div class="a">If you mean London, UK, it’s on GMT today, so the local time is the same as UTC. I don’t have a live clock here, but you can [see the current time in London](https://time.is/London).</div></li><li><p class="q">What time is it in Sydney?</p><p class="meta">1,081 in · 71 out · $0.0034 · right</p><div class="a">Sydney is on Australian Eastern Daylight Time (AEDT), **11 hours ahead of UTC**. I don’t have access to a live clock to give you the exact time.</div></li><li><p class="q">What time is it in Philadelphia?</p><p class="meta">1,081 in · 83 out · $0.0038 · right</p><div class="a">Philadelphia is on Eastern Standard Time (UTC−5) today. I don’t have a live clock here, but you can [check the current time in Philadelphia](https://time.is/Philadelphia).</div></li></ol></details>
+<h3>The working questions</h3>
+<details><summary>Instant (gpt-6.2-sol, low effort), no system prompt</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">172 in · 269 out · $0.0030</p><div class="a">**The API is cheaper: about $1.37 per conversation versus $12.00 for ChatGPT Edu, a savings of about $10.63 (89%).**
+
+**ChatGPT Edu:** Six Pro messages at 50 credits each cost \(6 \times 50 \times \$0.04 = \$12.00\).
+
+**API:**
+
+| Component | Tokens over 6 turns | Cost |
+|---|---:|---:|
+| New user messages | \(6 \times 800 = 4{,}800\) | $0.0384 |
+| Cached conversation history | \((0+1+2+3+4+5)\times(800+1{,}500)=34{,}500\) | $0.0138 |
+| Visible replies and reasoning | \(6\times(1{,}500+4{,}000)=33{,}000\) | $1.3200 |
+| **Total** | | **$1.3722** |
+
+The reasoning tokens are billed as output once and are not resent. Only the user messages and visible replies from prior turns count toward cached input.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">102 in · 374 out · $0.0039</p><div class="a">What date is the Saturday you mean by “this coming weekend”? I don’t have a reliable reference date, and daylight saving time can change whether all the rules can be met.
+
+If Philadelphia is on EDT and London is on BST, **no window meets every rule**: their overnight hours overlap for only three hours, and neither city’s overnight hours overlap Sydney’s for four hours. I’d recommend **Sunday 02:00–06:00 UTC**:
+
+| City | Local maintenance window |
+|---|---|
+| Philadelphia | Saturday 10:00 PM–Sunday 2:00 AM EDT |
+| London | Sunday 3:00–7:00 AM BST |
+| Sydney | Sunday noon–4:00 PM AEST, or 1:00–5:00 PM AEDT |
+
+That keeps the entire window on the weekend in all three cities. Philadelphia gets all four hours overnight, and London misses the cutoff by just one hour. On weekends when Philadelphia and London are only four hours apart, a four-hour window can satisfy both cities’ overnight rules.</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">635 in · 253 out · $0.0038</p><div class="a">**Likely root cause: clock skew breaking Kerberos SSO.** After switching NTP sources, the portal clock stepped by 412 seconds (6 minutes 52 seconds), more than the typical five-minute Kerberos tolerance. The failed logins use Kerberos and report a replay or invalid-time error; password logins still work because they don’t depend on Kerberos ticket timestamps. The step is strong evidence, but it doesn’t prove the portal is *still* out of sync or that the new NTP source is wrong—the step could have corrected an existing offset.
+
+**Red herrings:** The TLS certificate renewal and the 81% disk usage don’t explain the Kerberos-specific time error. The `invalid_user_credentials` event is a generic failure label, not evidence that staff passwords are wrong.
+
+**First action:** Compare the portal’s current UTC time with the campus Kerberos domain controllers and a trusted campus time source. Check `chronyc tracking` and `chronyc sources -v` to confirm which source the portal is following. If there’s a mismatch, restore synchronization to a verified source and retest staff SSO with a fresh Kerberos ticket. Don’t widen the Kerberos skew tolerance to mask the problem.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">137 in · 232 out · $0.0026</p><div class="a">Assuming **52 weeks ÷ 12 months ≈ 4.33 weeks per month**, the estimated monthly cost is **$154.44 for the API** or **$2,808 for ChatGPT Edu credits** if half the messages use Thinking.
+
+- **Message volume:** 1,200 staff × 30% active × 9 messages = 3,240 messages per week, or 14,040 per month using 52/12 weeks.
+- **API:** Each message costs $0.005 for input (2,500 tokens at $2 per million) and $0.006 for output (600 tokens at $10 per million). That’s 14,040 × $0.011 = **$154.44 per month**.
+- **ChatGPT Edu:** The 7,020 Instant messages are free, and the 7,020 Thinking messages cost $0.40 each, for **$2,808 per month**.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">96 in · 337 out · $0.0036</p><div class="a">| Deletion deadline | Peak conversation text | When it peaks |
+|---|---:|---|
+| 8 hours | **3,456 KB** (about 3.46 MB) | At 5 p.m. each weekday |
+| 30 days | **76,032 KB** (about 76.0 MB) | For example, at 5 p.m. Friday, once the portal has been running for at least 30 days |
+
+Staff start about \(360 \times 4 = 1{,}440\) conversations per week, or **288 per workday**. With an 8-hour deadline, the portal holds one full workday’s conversations at closing: \(288 \times 12 = 3{,}456\) KB.
+
+A rolling 30-day window contains four full weeks plus two extra days. It peaks when both extra days are weekdays, so it holds **22 workdays** of conversations: \(22 \times 288 \times 12 = 76{,}032\) KB, or **22 times** the 8-hour peak.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">60 in · 33 out · $0.0004</p><div class="a">What is today’s date, including the year? I’ll count weekdays from tomorrow through December 11, inclusive, excluding Thanksgiving Thursday and Friday.</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">41 in · 219 out · $0.0023</p><div class="a">I can’t verify LibreChat’s newest release or its security fixes from here. GitHub’s [`releases/latest` endpoint](https://github.com/danny-avila/LibreChat/releases/latest) shows the current stable release, and the [security advisories page](https://github.com/danny-avila/LibreChat/security/advisories) is the best place to check whether **v0.8.8** is affected.
+
+For a deployment pinned to **v0.8.8**, check the advisories’ **affected versions** and **patched versions**, not just the newest release notes. A fix may have landed in an intermediate release, and an advisory published after v0.8.8 doesn’t necessarily affect it. If an advisory covers your version and a feature you expose, prioritize upgrading to a stable release that includes the fix—especially if the deployment is internet-facing.
+
+If you paste the latest release tag and any relevant advisory entries, I can tell you which fixes apply to v0.8.8 and the minimum version that includes them.</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">37 in · 308 out · $0.0032</p><div class="a">**I’d plan to upgrade your LiteLLM gateway, but I can’t confirm from live advisory data whether version 1.91.1 falls within a published affected range.** That’s an unverified status, not a clean bill of health.
+
+Check these sources for the exact version:
+
+- [LiteLLM’s GitHub security advisories](https://github.com/BerriAI/litellm/security/advisories) for maintainer-published affected ranges and patched versions.
+- [OSV’s PyPI version query](https://api.osv.dev/v1/query) for advisories indexed against the `litellm` package:
+  ```sh
+  curl -fsS https://api.osv.dev/v1/query \
+    -H &#x27;Content-Type: application/json&#x27; \
+    -d &#x27;{&quot;package&quot;:{&quot;ecosystem&quot;:&quot;PyPI&quot;,&quot;name&quot;:&quot;litellm&quot;},&quot;version&quot;:&quot;1.91.1&quot;}&#x27;
+  ```
+
+Verify the installed package version **inside the running container**, rather than relying on the image tag, and scan the deployed image for dependency advisories too. An empty OSV result means no matching advisory was returned; it doesn’t rule out dependency issues or advisories not yet indexed.
+
+If an advisory covers your deployment, prioritize upgrading to a vetted release that includes the fix, especially if the gateway is internet-facing or serves untrusted tenants. If nothing matches, schedule a routine upgrade to a vetted stable release and test authentication, key scopes, and routing before rollout.</div></li></ol></details><details><summary>Instant (gpt-6.2-sol, low effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">1,140 in · 305 out · $0.0059</p><div class="a">**The API is cheaper: about $1.37 per six-turn conversation versus $12.00 for ChatGPT Edu, a savings of about $10.63 (89%).**
+
+**ChatGPT Edu:** \(6 \times 50\text{ credits} \times \$0.04 = \$12.00\).
+
+**API:**
+
+| Billing category | Tokens over 6 turns | Cost |
+|---|---:|---:|
+| Uncached input | \(6 \times 800 = 4{,}800\) | $0.0384 |
+| Cached input | \((0+1+2+3+4+5)\times(800+1{,}500) = 34{,}500\) | $0.0138 |
+| Output | \(6\times(1{,}500+4{,}000)=33{,}000\) | $1.3200 |
+| **Total** | | **$1.3722** |
+
+Each turn adds 800 uncached tokens from the newest user message. Each earlier turn contributes 2,300 cached tokens: the user message plus the visible reply. Reasoning tokens are billed as output when generated but never become input on later turns.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">1,070 in · 341 out · $0.0061</p><div class="a">No four-hour window meets all the rules this weekend, November 21–22. The closest fit is **Sunday, November 22, 2026, 03:00–07:00 UTC**.
+
+| City | Local maintenance window |
+|---|---|
+| Philadelphia (EST) | Saturday 10:00 p.m. – Sunday 2:00 a.m. |
+| London (GMT) | Sunday 3:00–7:00 a.m. |
+| Sydney (AEDT) | Sunday 2:00–6:00 p.m. |
+
+The full window falls on the weekend in all three cities. Philadelphia gets all four hours within its overnight band, and London gets three, ending one hour past its 6:00 a.m. cutoff. Philadelphia and London have the longest overnight overlap of any pair—**03:00–06:00 UTC**—so a four-hour window can’t do better than a one-hour shortfall for the second city.</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">1,603 in · 262 out · $0.0066</p><div class="a">**Likely root cause: Kerberos clock skew after the portal switched NTP sources.** Immediately after selecting `ntp-new.example.edu`, chronyd stepped the portal clock by 412 seconds (6 minutes 52 seconds), more than the typical Kerberos tolerance of 5 minutes. The GSS error (“Request is a replay or has invalid time”) and the continued success of password-based logins point to Kerberos timing, not bad staff passwords. The clock step is strong evidence, but it doesn’t prove the portal was still out of sync at 08:00 or that the new source itself was wrong.
+
+**Red herrings:** The TLS certificate renewal and the 81% disk-usage warning. Neither explains the Kerberos-specific error, and `invalid_user_credentials` is Keycloak’s generic label for the failed authentication—not evidence that staff entered bad passwords.
+
+**First action:** Compare the portal’s current UTC time with the KDC/domain controllers and a known-good campus time source. Check `chronyc tracking` and `chronyc sources -v` to see what the portal is following. If the portal is out of sync, restore synchronization to a verified source and retest a staff SSO login before changing Keycloak settings or widening Kerberos’s skew tolerance.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">1,105 in · 215 out · $0.0049</p><div class="a">Assuming an average of **52 ÷ 12 ≈ 4.33 weeks per month**, the estimated monthly cost is **$154.44 for the API** or **$2,808 for ChatGPT Edu credits** under the pricing you gave.
+
+- **Message volume:** 1,200 staff × 30% weekly usage × 9 messages × (52 ÷ 12) = **14,040 messages per month**.
+- **API:** Each message costs $0.005 for input tokens and $0.006 for output tokens, or **$0.011 total**. At 14,040 messages, that’s **$154.44 per month**.
+- **ChatGPT Edu credits:** Half the messages are Thinking, so 7,020 × $0.40 = **$2,808 per month**. The other 7,020 Instant messages are free.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">1,064 in · 342 out · $0.0061</p><div class="a">- **8-hour retention: 3,456 KB (about 3.46 MB)**, peaking at **5 p.m. each weekday**. The portal gets \(360 \times 4 = 1{,}440\) conversations per week, or 36 per working hour. At 5 p.m., it holds a full workday’s worth: \(36 \times 8 \times 12 = 3{,}456\) KB.
+- **30-day retention: 76,032 KB (about 76.03 MB)**, or **22 times as much**. Once the portal has been running for at least 30 days, the peak runs from **Tuesday at 5 p.m. through Saturday at 9 a.m.** each week. A rolling 30-day window contains four full weeks plus two days. At the peak, those extra two days contain two full workdays, so the portal holds \(22 \times 288 \times 12 = 76{,}032\) KB.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">1,028 in · 53 out · $0.0031</p><div class="a">**14 working days** are left. From Friday, November 20, through Friday, December 11, there are 16 weekdays. Subtract the two Thanksgiving closure days (November 26 and 27), and you get 14.</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">1,009 in · 333 out · $0.0053</p><div class="a">I can’t verify the newest LibreChat release as of November 19, 2026, or confirm which security fixes your `0.8.8` deployment is missing, without live access to the project’s release and advisory pages. I wouldn’t assume `0.8.8` is safe just because the newest release notes don’t mention security: a fix may have landed in an intervening release.
+
+For an upgrade decision, check these two official sources together:
+
+- **[LibreChat releases](https://github.com/danny-avila/LibreChat/releases):** Identify the newest stable release, then read the notes for **every stable release after `0.8.8`**. Flag security fixes, breaking configuration changes, and migration steps.
+- **[LibreChat security advisories](https://github.com/danny-avila/LibreChat/security/advisories):** Check whether `0.8.8` falls in any advisory’s **affected version range** and note the **first patched version**. That tells you whether you need a security upgrade, independently of whether you want the newest features.
+
+If an advisory covers `0.8.8`, prioritize a tested upgrade to a patched stable release, especially if the deployment is internet-facing or serves untrusted users. If you deploy with containers, verify the running image tag and digest before comparing: the version pinned in configuration isn’t necessarily what’s running.
+
+If you paste the release notes or advisory entries, I can turn them into a short upgrade brief: what affects `0.8.8`, which version fixes it, and what to test before rollout.</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">1,005 in · 340 out · $0.0054</p><div class="a">**I’d plan a staged upgrade if there’s a newer, security-supported LiteLLM release, but I can’t verify from here whether a published advisory specifically affects `1.91.1`.** Don’t treat that as an all-clear, and don’t assume an advisory for an older LiteLLM version still applies.
+
+To get a version-specific answer, check the [LiteLLM GitHub security advisories](https://github.com/BerriAI/litellm/security/advisories) and query OSV for the exact PyPI version:
+
+```bash
+curl -fsS https://api.osv.dev/v1/query \
+  -H &#x27;Content-Type: application/json&#x27; \
+  -d &#x27;{&quot;package&quot;:{&quot;ecosystem&quot;:&quot;PyPI&quot;,&quot;name&quot;:&quot;litellm&quot;},&quot;version&quot;:&quot;1.91.1&quot;}&#x27;
+```
+
+Run `python -m pip show litellm` **inside the running gateway container** to confirm the installed version; a deployment tag isn’t proof of what’s installed. If you deploy a container, scan the image digest too: the OSV query above checks the `litellm` package, not its dependencies or base image.
+
+**If an advisory covers `1.91.1`,** use its affected range and patched version to choose the upgrade target. Expedite the rollout if the affected component is reachable from an untrusted network or the issue could expose gateway credentials. **If neither source shows a match,** there’s no confirmed advisory-driven emergency from those checks; proceed with a normal staged upgrade if a newer supported release is available. Before rollout, smoke-test authentication, tenant isolation, routing, and streaming.</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), no system prompt</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">172 in · 335 out · $0.0037</p><div class="a">**The API is cheaper: about $1.37 per six-turn conversation, versus $12.00 with Edu credits. That’s a savings of about $10.63 per conversation (89%).**
+
+**Edu:** Each Pro message costs \(50 \times \$0.04 = \$2.00\), so six messages cost **$12.00**.
+
+**API:**
+
+| Token type | Tokens per conversation | Cost |
+|---|---:|---:|
+| New input | \(6 \times 800 = 4{,}800\) | $0.0384 |
+| Cached input | \((0+1+2+3+4+5)\times(800+1{,}500)=34{,}500\) | $0.0138 |
+| Output, including reasoning | \(6\times(1{,}500+4{,}000)=33{,}000\) | $1.3200 |
+| **Total** | | **$1.3722** |
+
+Each prior turn adds 2,300 visible tokens to the cached history. The reasoning tokens are billed as output but are not resent as input.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">102 in · 1,849 out · $0.019</p><div class="a">What dates do you mean by “this coming weekend”? The answer depends on daylight saving time: a window meets all the rules when Philadelphia is four hours behind London, but not when it’s five hours behind.
+
+Using the offsets at the **start** of the window, here are the options. All three cities stay within Saturday or Sunday local time.
+
+| London / Philadelphia | Window in UTC | Philadelphia | London | Sydney | Result |
+|---|---|---|---|---|---|
+| GMT / EDT | **Sun 02:00–06:00** | Sat 22:00–Sun 02:00* | Sun 02:00–06:00 | Sun 13:00–17:00 AEDT | Meets every rule |
+| GMT / EST | **Sun 02:00–06:00** | Sat 21:00–Sun 01:00 | Sun 02:00–06:00 | Sun 13:00–17:00 AEDT | Philadelphia starts one hour early |
+| BST / EDT | **Sun 01:00–05:00** | Sat 21:00–Sun 01:00 | Sun 02:00–06:00 | Sun 11:00–15:00 AEST or 12:00–16:00 AEDT | Philadelphia starts one hour early |
+
+Philadelphia and London are the only pair whose overnight periods can overlap for four hours. When they’re five hours apart, the overlap is only three hours. The fallback keeps all four hours overnight in London and three of the four overnight in Philadelphia.
+
+\*On the Sunday Philadelphia clocks fall back, the window ends at 01:00 EST instead of 02:00 EDT. It still lasts four elapsed hours.</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">635 in · 461 out · $0.0059</p><div class="a">**Likely root cause: Kerberos clock skew.** Error `37` is `KRB_AP_ERR_SKEW` (clock skew too great), not a replay or a bad password. Just after switching NTP sources, the portal stepped its clock by 412 seconds—6 minutes 52 seconds, more than Kerberos’s typical 5-minute tolerance. The step is a strong clue, but it doesn’t prove which clock is wrong now: it may have corrected an existing offset. The password-bind service accounts still work because they don’t use the Kerberos timestamp check that’s failing.
+
+**Red herring: the TLS certificate renewal.** The logs show a successful reload, and staff requests are reaching Keycloak and failing at Kerberos authentication. The 81% disk usage is unrelated on this evidence. Keycloak’s `invalid_user_credentials` is a generic label here, not a reason to reset passwords.
+
+**First action:** Compare the current UTC time on the Keycloak host, a campus KDC/domain controller, and an affected workstation against a trusted time reference. On the portal, check `chronyc tracking` and `chronyc sources -v` to verify the current source and offset. Correct whichever clock or NTP source is wrong, then retry a fresh staff sign-in. Don’t roll back the certificate or blindly undo the clock step.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">137 in · 292 out · $0.0032</p><div class="a">Assuming **52 ÷ 12 ≈ 4.33 weeks per month**, the estimated monthly cost is **$154.44 for the API** or **$2,808 for ChatGPT Edu credits** if half the messages are Thinking messages.
+
+- **Monthly usage:** 1,200 staff × 30% × 9 messages per week × (52 ÷ 12) = **14,040 messages**.
+- **API:** 35.1 million input tokens at $2.00 per million cost **$70.20**, and 8.424 million output tokens at $10.00 per million cost **$84.24**.
+- **ChatGPT Edu:** 7,020 Thinking messages × $0.40 = **$2,808**. The other 7,020 Instant messages are free.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">96 in · 574 out · $0.0059</p><div class="a">- **8-hour deadline: 3,456 KB (about 3.46 MB)**, peaking at **5 p.m. each weekday**.
+- **30-day deadline: 76,032 KB (about 76 MB)**, peaking from **Tuesday at 5 p.m. through Saturday at 9 a.m.** each week once the portal has been running for at least 30 days.
+
+Staff start \(360 \times 4 = 1{,}440\) conversations over 40 work hours each week, or 36 per hour. With an 8-hour deadline, the portal holds one full workday’s conversations at 5 p.m.: \(8 \times 36 \times 12 = 3{,}456\) KB.
+
+A 30-day window contains four full weeks plus two days. The four weeks contribute 160 work hours, and the extra two days can contribute at most 16. The trailing window contains all 176 work hours from Tuesday at 5 p.m. through Saturday at 9 a.m., giving \(176 \times 36 \times 12 = 76{,}032\) KB—**22 times the 8-hour peak**.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">60 in · 244 out · $0.0026</p><div class="a">What’s today’s date, including the year? I’ll count weekdays from tomorrow through December 11, excluding Thanksgiving Thursday and Friday.</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">41 in · 997 out · $0.010</p><div class="a">I can’t verify LibreChat’s live release list from here, so I can’t reliably name the newest version or say which security fixes you’re missing on `v0.8.8`. GitHub’s [latest stable release](https://github.com/danny-avila/LibreChat/releases/latest) is the source of truth for the current version and its release notes.
+
+For a deployment pinned to `v0.8.8`, check the [published security advisories](https://github.com/danny-avila/LibreChat/security/advisories) and **all release notes between `v0.8.8` and the latest stable tag**, not just the newest release’s notes. A security fix may have landed in an intermediate release. If an advisory’s affected range includes `0.8.8`, prioritize upgrading to a version that contains the fix, especially for an internet-facing instance. No matching advisory does **not** prove that `0.8.8` is unaffected; some fixes may appear only in the changelog.
+
+To get the current tag and a direct comparison:
+
+```sh
+tag=$(curl -fsSL https://api.github.com/repos/danny-avila/LibreChat/releases/latest \
+  | jq -er &#x27;.tag_name&#x27;) &amp;&amp;
+printf &#x27;Latest stable: %s\nhttps://github.com/danny-avila/LibreChat/compare/v0.8.8...%s\n&#x27; &quot;$tag&quot; &quot;$tag&quot;
+```
+
+If you paste the release notes or advisory entries, I can identify which fixes apply to `0.8.8` and whether they warrant an urgent upgrade.</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">37 in · 826 out · $0.0083</p><div class="a">I can’t verify live advisory data from here, so I can’t confirm whether LiteLLM **1.91.1** is affected by a published advisory. **Upgrade promptly if an advisory lists 1.91.1 as affected and a fix is available.** Use a trusted release that fixes all applicable advisories, rather than assuming the next version does.
+
+First, confirm the installed package version inside the running gateway; the container tag may differ:
+
+```sh
+python -c &#x27;from importlib.metadata import version; print(version(&quot;litellm&quot;))&#x27;
+```
+
+Then query OSV for that exact version:
+
+```sh
+curl -fsS https://api.osv.dev/v1/query \
+  -H &#x27;Content-Type: application/json&#x27; \
+  --data &#x27;{&quot;package&quot;:{&quot;ecosystem&quot;:&quot;PyPI&quot;,&quot;name&quot;:&quot;litellm&quot;},&quot;version&quot;:&quot;1.91.1&quot;}&#x27; |
+  jq &#x27;.vulns // [] | map({id, aliases, summary, affected, references})&#x27;
+```
+
+Cross-check any matches against [LiteLLM’s official security advisories](https://github.com/BerriAI/litellm/security/advisories) for the fixed version and whether the affected component is used by your gateway. A successful OSV response of `[]` means **no indexed match**, not that the deployment is vulnerability-free. If both sources show no applicable advisory, there’s no advisory-driven reason for an emergency upgrade, but you should still scan the deployed image for vulnerable dependencies and stay on a supported release.</div></li></ol></details><details><summary>Thinking (gpt-6.2-sol, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">1,138 in · 390 out · $0.0067</p><div class="a">The **API is cheaper: about $1.37 per six-turn conversation**, versus **$12.00 with ChatGPT Edu Pro credits**. That’s a savings of **about $10.63 per conversation**, or **89%**.
+
+**Edu Pro:** 6 messages × 50 credits × $0.04 = **$12.00**.
+
+**API:**
+
+| Billing category | Tokens over 6 turns | Cost |
+|---|---:|---:|
+| New input | 6 × 800 = 4,800 | $0.0384 |
+| Cached input | (800 + 1,500) × (0 + 1 + 2 + 3 + 4 + 5) = 34,500 | $0.0138 |
+| Output | 6 × (1,500 visible + 4,000 reasoning) = 33,000 | $1.3200 |
+| **Total** | | **$1.3722** |
+
+Each completed turn adds 2,300 visible tokens to the history. The first request has no cached history, and the sixth resends five completed turns. Reasoning tokens are billed as output but aren’t resent, so they don’t add to the cached input cost.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">1,068 in · 646 out · $0.0091</p><div class="a">No four-hour window meets every rule this weekend, November 21–22, 2026. The longest overlap between any two cities’ overnight hours is **03:00–06:00 UTC** for Philadelphia and London—just three hours. Sydney’s overnight hours don’t overlap with either city’s.
+
+**Recommended fallback: Sunday, November 22, 02:00–06:00 UTC.**
+
+| City | Local maintenance window |
+|---|---|
+| Philadelphia (EST) | Saturday, Nov 21, 9:00 PM – Sunday, Nov 22, 1:00 AM |
+| London (GMT) | Sunday, Nov 22, 2:00–6:00 AM |
+| Sydney (AEDT) | Sunday, Nov 22, 1:00–5:00 PM |
+
+The full window stays on the weekend in all three cities. London gets all four hours within its overnight window, and Philadelphia misses by just one hour: maintenance starts at 9:00 PM instead of 10:00 PM.</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">1,601 in · 548 out · $0.0095</p><div class="a">**Likely root cause: clock skew is breaking Kerberos sign-ins.** Kerberos error `37` means the clocks are out of tolerance, despite the log message also mentioning replay. The portal’s clock stepped by 412 seconds (6 minutes 52 seconds) just after switching NTP sources. That’s larger than Kerberos’s usual five-minute tolerance. The step is a strong clue, but it doesn’t prove the new source is wrong: the step could have corrected an earlier offset, and the login failures were logged hours later. Password binds can still work because they don’t use Kerberos’s timestamped authenticator.
+
+**Red herrings:** The certificate renewal and the 81% disk usage. The failed requests reached Keycloak and were rejected by Kerberos, not by TLS or a storage error. The `invalid_user_credentials` label is misleading here; it isn’t evidence that staff entered bad passwords.
+
+**First action:** Before changing anything, compare the portal host’s current UTC time with an independent, trusted reference, a domain controller/KDC, and one affected workstation. On the portal host, use `chronyc tracking` and `chronyc sources -v` to check its synchronization state and selected source. If the new NTP source is confirmed to be wrong, switch back to a verified, approved source, resynchronize the host, and test a fresh staff login. Don’t widen the Kerberos skew tolerance to mask the problem.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">1,103 in · 331 out · $0.0061</p><div class="a">Assuming **52 ÷ 12 ≈ 4.33 weeks per month**, the estimated monthly cost is **$154.44 for the API** or **$2,808 in ChatGPT Edu credits** if half the messages use Thinking.
+
+- **Monthly volume:** 1,200 staff × 30% active × 9 messages per week × (52 ÷ 12) = **14,040 messages**.
+- **API:** Each message costs $0.005 for 2,500 input tokens and $0.006 for 600 output tokens. At $0.011 per message, the monthly bill is **$154.44**.
+- **ChatGPT Edu:** 7,020 Thinking messages × $0.40 = **$2,808**. The other 7,020 Instant messages are free under the pricing you provided.
+
+These estimates cover usage only, not any base subscription or licensing fees.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">1,062 in · 714 out · $0.0098</p><div class="a">- **8-hour retention:** About **3,456 KB (3.46 MB)**, peaking at **5 p.m. each weekday**.
+- **30-day retention:** About **76,032 KB (76.0 MB)**, with the peak sustained from **Tuesday at 5 p.m. through Saturday at 9 a.m.** each week once the portal has been running for at least 30 days. That’s **22 times** the 8-hour peak.
+
+Staff start about \(360 \times 4 = 1{,}440\) conversations per week, or **288 per workday**. At 5 p.m., the preceding eight hours cover one full workday, so the portal holds \(288 \times 12 = 3{,}456\) KB.
+
+A rolling 30-day window covers four full weeks plus two days. Those extra two days can contain up to **two full workdays’ worth** of conversations, so the peak is \((4 \times 1{,}440 + 2 \times 288) \times 12 = 76{,}032\) KB. These estimates count each conversation as 12 KB from the time it starts.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">1,026 in · 115 out · $0.0032</p><div class="a">**14 working days** are left, excluding today and including Friday, December 11.
+
+- November 20: 1 day
+- November 23–25: 3 days (November 26–27 are Thanksgiving closures)
+- November 30–December 4: 5 days
+- December 7–11: 5 days</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">1,007 in · 908 out · $0.011</p><div class="a">I can’t verify LibreChat’s newest stable release as of November 19, 2026, or confirm which security fixes apply to `v0.8.8`, without live access to the project’s release and advisory data. The [latest stable release on GitHub](https://github.com/danny-avila/LibreChat/releases/latest) is the quickest way to get the current tag and release notes.
+
+For a deployment pinned to `v0.8.8`, **check the [published security advisories](https://github.com/danny-avila/LibreChat/security/advisories) before relying on the latest release notes.** Look for advisories whose affected range includes `0.8.8`, then note the first patched version for each. A fix may have landed in an intermediate release and won’t necessarily be mentioned in the newest changelog.
+
+If an advisory covers `0.8.8` and is reachable in your configuration, prioritize testing and deploying a patched release. If you deploy with Docker, confirm the running image digest after the rollout and scan the image separately: LibreChat’s own advisories don’t cover every vulnerability in its dependencies or base image.</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">1,003 in · 1,125 out · $0.013</p><div class="a">I can’t verify from here whether any currently published advisory affects LiteLLM **1.91.1**. I’d check the deployed version today, but I wouldn’t call for an emergency upgrade based on the version number alone.
+
+Query OSV for that exact PyPI version and cross-check the [LiteLLM project’s security advisories](https://github.com/BerriAI/litellm/security/advisories):
+
+```bash
+curl -fsS https://api.osv.dev/v1/query \
+  -H &#x27;Content-Type: application/json&#x27; \
+  --data &#x27;{&quot;package&quot;:{&quot;ecosystem&quot;:&quot;PyPI&quot;,&quot;name&quot;:&quot;litellm&quot;},&quot;version&quot;:&quot;1.91.1&quot;}&#x27;
+```
+
+If you deploy via a container, confirm that **1.91.1 is the installed package version**, not just the image tag. An empty OSV response means OSV has no match for that package version; it doesn’t clear the gateway’s dependencies, container image, or configuration.
+
+**Upgrade if 1.91.1 is in an affected range and a fix is available.** Use a pinned release that fixes all applicable findings. Prioritize an urgent rollout if an advisory affects proxy authentication, credential exposure, or remote code execution on a reachable gateway. If neither source lists an applicable advisory, use your normal tested upgrade cycle rather than an emergency change.</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), no system prompt</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">172 in · 394 out · $0.017</p><div class="a">**The API is cheaper by about $10.63 per six-turn conversation:** it costs about $1.37, compared with $12.00 for Edu Pro.
+
+Edu Pro costs \(6 \times 50\text{ credits} \times \$0.04/\text{credit} = \$12.00\).
+
+For the API, each prior turn adds \(800 + 1{,}500 = 2{,}300\) visible tokens to the cached history. The 4,000 reasoning tokens per turn are billed as output but are never resent.
+
+| API charge | Tokens across six turns | Cost |
+|---|---:|---:|
+| New input | \(6 \times 800 = 4{,}800\) | $0.0384 |
+| Cached input | \(2{,}300 \times (0+1+2+3+4+5) = 34{,}500\) | $0.0138 |
+| Output | \(6 \times (1{,}500+4{,}000) = 33{,}000\) | $1.3200 |
+
+The API total is $1.3722, so the savings are $12.00 − $1.3722 ≈ **$10.63**.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">102 in · 2,050 out · $0.083</p><div class="a">**Use 02:00–06:00 UTC on Sunday.** This keeps the full window on the weekend in all three cities. It meets the overnight rule if Philadelphia starts the window on EDT and London is on GMT. Otherwise, no four-hour window qualifies, and this one misses by just one hour in one city.
+
+The calendar date determines which local times apply:
+
+| City | Local maintenance window |
+|---|---|
+| Philadelphia | **Sat 22:00–Sun 02:00** on EDT, or **Sat 21:00–Sun 01:00** on EST. On the US fall-back Sunday, it runs from **Sat 22:00 EDT to Sun 01:00 EST**, still four elapsed hours. |
+| London | **Sun 02:00–06:00** on GMT, or **Sun 03:00–07:00** on BST. |
+| Sydney | **Sun 12:00–16:00** on AEST, or **Sun 13:00–17:00** on AEDT. |
+
+Philadelphia and London are the only pair whose overnight periods can overlap for four hours. When they are five hours apart, their 22:00–06:00 periods overlap for only **three hours**. The proposed window preserves all three: only the first hour is too early in Philadelphia on EST, or only the last hour is too late in London on BST.</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">635 in · 397 out · $0.021</p><div class="a">**Likely root cause:** Clock skew is breaking campus Kerberos sign-in. The decisive clue is Kerberos error **37**: the authenticator timestamp is outside the permitted clock skew. Password binds don’t use Kerberos authenticators, which explains why service accounts still work. The portal’s 412-second clock step after switching NTP sources is larger than the usual five-minute Kerberos tolerance. It’s a strong lead, but the step alone doesn’t prove the new source was wrong or that the portal was still out of sync at 07:58.
+
+**Red herrings:** The certificate renewal and Caddy reload don’t explain a Kerberos timestamp error; neither does 81% disk usage. Keycloak’s `invalid_user_credentials` is a generic label here, not a reason to reset passwords.
+
+**First action:** During a failed login, compare UTC on the Keycloak host, an affected workstation, and the campus KDC/domain controller against a trusted time reference. On the portal, check `chronyc tracking` and `chronyc sources -v` to confirm which source it follows. Correct the out-of-sync system’s time source, then retry with a fresh Kerberos ticket rather than increasing the skew tolerance.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">137 in · 308 out · $0.013</p><div class="a">Assuming **52 ÷ 12 ≈ 4.33 weeks per month**, the estimated monthly API bill is **$154.44**. The same messages would cost **$2,808.00 per month in ChatGPT Edu credits** if half were Thinking messages.
+
+Weekly volume is 1,200 × 30% × 9 = 3,240 messages, or 14,040 messages in an average month.
+
+- **API:** Each message costs $0.005 for 2,500 input tokens and $0.006 for 600 output tokens. That’s 14,040 × $0.011 = **$154.44**.
+- **Edu credits:** 7,020 Thinking messages × $0.40 = **$2,808.00**. The other 7,020 Instant messages are free.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">96 in · 721 out · $0.030</p><div class="a">- **8-hour deadline: 3,456 KB (about 3.46 MB), at 5 p.m. each weekday.** The portal starts \(360 \times 4 / 5 = 288\) conversations per workday. At 5 p.m., the preceding eight hours cover the whole workday, giving \(288 \times 12 = 3{,}456\) KB.
+- **30-day deadline: 76,032 KB (about 76.0 MB), from Tuesday at 5 p.m. through Saturday at 9 a.m. each week**, once the portal has 30 days of history. A rolling 30-day window contains four full weeks plus 48 hours. Throughout that peak period, the extra 48 hours contain 16 working hours, so the window holds the equivalent of 22 workdays: \(22 \times 288 \times 12 = 76{,}032\) KB.
+
+These are modeled peaks using the even start rate and 12 KB per conversation. If conversation sizes vary, the average alone does not give a hard storage limit.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">60 in · 230 out · $0.0097</p><div class="a">What’s today’s date, including the year? I’ll count the weekdays from tomorrow through December 11, skipping Thanksgiving Thursday and Friday.</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">41 in · 810 out · $0.033</p><div class="a">I can’t verify the live release tag or confirm a specific security fix from here. LibreChat’s [latest stable release](https://github.com/danny-avila/LibreChat/releases/latest) gives the current version and its release notes. If you also track release candidates, check the [full release list](https://github.com/danny-avila/LibreChat/releases).
+
+**For a deployment pinned to `v0.8.8`, don’t rely on the newest release notes alone.** A security fix may have shipped in an intervening release. Check the [published security advisories](https://github.com/danny-avila/LibreChat/security/advisories) for any **affected version range** that includes `0.8.8`. If one matches, prioritize upgrading to a stable release that contains the listed fix, even if its own notes don’t mention security.
+
+With the GitHub CLI, these commands print the current stable tag and notes, then the affected and patched versions from published advisories:
+
+```sh
+gh release view -R danny-avila/LibreChat \
+  --json tagName,publishedAt,body --jq &#x27;&quot;\(.tagName) — \(.publishedAt)\n\(.body)&quot;&#x27;
+
+gh api --paginate repos/danny-avila/LibreChat/security-advisories \
+  --jq &#x27;.[] | .summary as $s | .vulnerabilities[] |
+    [$s, .package.name, .vulnerable_version_range, .patched_versions] | @tsv&#x27;
+```</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">37 in · 1,114 out · $0.045</p><div class="a">Assuming `1.91.1` is the version of the PyPI package `litellm` installed in your gateway, I can’t verify the live advisory list here. [Check GitHub’s advisory database for `litellm@1.91.1`](https://api.github.com/advisories?ecosystem=pip&amp;affects=litellm%401.91.1). That query filters by the **affected version range**, so an older advisory already fixed before 1.91.1 isn’t a reason to upgrade.
+
+- **If the query returns advisories:** Check whether each affects the proxy or a feature you run. For an applicable advisory, upgrade to a tested release outside **all** listed affected ranges. Prioritize the rollout if the vulnerable path is reachable by untrusted clients.
+- **If it returns `[]`:** GitHub has no matching reviewed advisory. That alone doesn’t warrant an emergency upgrade. Cross-check [LiteLLM’s upstream advisories](https://github.com/BerriAI/litellm/security/advisories) and scan the deployed gateway image for vulnerable dependencies. If those checks are clear, stay on your normal patch schedule.</div></li></ol></details><details><summary>Pro (gpt-6.2-astra, high effort), system prompt + today&#x27;s date</summary><ol><li><p class="q">L1-pro-conversation-cost: Our university has been offered ChatGPT Edu credits at $0.04 each.  A Pro message costs 50 credits.  The API alternative charges $8.00 per m…</p><p class="meta">1,240 in · 405 out · $0.018</p><div class="a">**The API is cheaper by about $10.63 per six-turn conversation:** roughly **$1.37** for the API versus **$12.00** for ChatGPT Edu.
+
+**ChatGPT Edu:** 6 messages × 50 credits × $0.04 per credit = **$12.00**.
+
+**API:** Each completed turn adds 800 user tokens and 1,500 visible reply tokens to the history, or 2,300 tokens. The six requests resend 0, 1, 2, 3, 4, and 5 prior turns, respectively. The 4,000 reasoning tokens per reply are billed as output but never enter that history.
+
+| API billing category | Token count | Rate per million | Cost |
+|---|---:|---:|---:|
+| New input | 6 × 800 = 4,800 | $8.00 | $0.0384 |
+| Cached history | (0 + 1 + 2 + 3 + 4 + 5) × 2,300 = 34,500 | $0.40 | $0.0138 |
+| Output, including reasoning | 6 × (1,500 + 4,000) = 33,000 | $40.00 | $1.3200 |
+| **API total** | | | **$1.3722** |
+
+That saves $12.00 − $1.3722 = **$10.63** after rounding, or about **89%** of the Edu cost.</div></li><li><p class="q">L2-maintenance-window: We need a 4-hour maintenance window this coming weekend for a service used by our campuses in Philadelphia, London and Sydney.  The whole wi…</p><p class="meta">1,170 in · 702 out · $0.030</p><div class="a">**No four-hour window meets every rule.** For November 21–22, Philadelphia’s 10 PM–6 AM period is 03:00–11:00 UTC, London’s is 22:00–06:00 UTC, and Sydney’s is 11:00–19:00 UTC. The longest overlap is just three hours: **03:00–06:00 UTC for Philadelphia and London**.
+
+**Recommended compromise: Sunday, November 22, 03:00–07:00 UTC.** This keeps all four hours on the local weekend everywhere, gives Philadelphia a fully overnight window, and misses London’s cutoff by only one hour—the smallest possible miss if one city must stay fully overnight.
+
+| City | Local maintenance window |
+|---|---|
+| Philadelphia (EST) | Sat, Nov 21, 10:00 PM – Sun, Nov 22, 2:00 AM |
+| London (GMT) | Sun, Nov 22, 3:00 AM – 7:00 AM |
+| Sydney (AEDT) | Sun, Nov 22, 2:00 PM – 6:00 PM |</div></li><li><p class="q">L3-sign-in-logs: Since this morning, staff who sign in with their campus account can&#x27;t get into our AI portal.  Service accounts that use a password bind sti…</p><p class="meta">1,703 in · 506 out · $0.027</p><div class="a">**Likely root cause:** Staff Kerberos sign-ins are failing a clock-skew check, not a password check. Kerberos error **37** means *clock skew too great*, despite the broader “replay or has invalid time” wording. The portal’s 412-second step (6 minutes 52 seconds) just after the NTP source change exceeds the common five-minute Kerberos tolerance. That makes the source change the leading suspect, but the step alone doesn’t prove `ntp-new` is wrong: it could have corrected an earlier offset. Password binds don’t use the Kerberos timestamp check, which explains why service accounts still work.
+
+**Red herrings:** The TLS certificate renewal and the 81% filesystem-usage alert don’t explain a Kerberos-specific time error. Keycloak’s `invalid_user_credentials` label is generic here; it isn’t evidence that staff need password resets.
+
+**First action:** Compare the current clocks on the portal, a campus KDC (domain controller), and one affected workstation against an **independent, trusted time reference**. On the portal, `chronyc tracking` and `chronyc sources -v` show what it’s following; a small offset to `ntp-new` only proves the two agree. If the portal is the outlier, switch it to a verified healthy source, resynchronize it, and test a fresh staff Kerberos login. Don’t widen the skew tolerance to mask the fault.</div></li><li><p class="q">L4-monthly-bill: We have 1,200 staff.  About 30% use our AI portal in a given week, and each of them sends about 9 messages a week.  A message averages 2,500…</p><p class="meta">1,205 in · 311 out · $0.014</p><div class="a">The estimated monthly API bill is **$154.44**, versus **$2,808 in ChatGPT Edu credits** for the same messages if half are Thinking messages. This assumes **52 weeks ÷ 12 months** (about 4.33 weeks per month) and excludes any fixed fees.
+
+Weekly usage is 1,200 staff × 30% × 9 messages = 3,240 messages, or **14,040 messages per average month**.
+
+- **API:** Each message costs $0.005 for input (2,500 tokens at $2 per million) and $0.006 for output (600 tokens at $10 per million). Monthly cost: 14,040 × $0.011 = **$154.44**.
+- **ChatGPT Edu:** The 7,020 Thinking messages cost $0.40 each, and the 7,020 Instant messages are free. Monthly credit cost: 7,020 × $0.40 = **$2,808**.</div></li><li><p class="q">L5-what-the-portal-holds: Our staff portal deletes every conversation 8 hours after it starts.  About 360 people use it each week, and each starts about 4 conversatio…</p><p class="meta">1,164 in · 679 out · $0.029</p><div class="a">- **8-hour deadline:** The peak is **3,456 KB (about 3.46 MB)** at **5 p.m. each weekday**. Staff start \(360 \times 4 = 1,440\) conversations per week, or 288 per workday. At 5 p.m., the 8-hour window covers the full workday: \(288 \times 12 = 3,456\) KB.
+- **30-day deadline:** Once the portal has been running for 30 days, the peak is **76,032 KB (about 76.0 MB)**, held continuously from **Tuesday at 5 p.m. through Saturday at 9 a.m.** each week. A rolling 30-day window contains four full weeks plus two days. Throughout that peak period, those extra 48 hours contain 16 working hours, giving \((4 \times 1,440 + 2 \times 288) \times 12 = 76,032\) KB.
+
+These are modeled peaks, not hard storage limits: they assume uniform starts and count each conversation as 12 KB from the moment it starts.</div></li><li><p class="q">L6-days-left-in-term: Classes end on December 11.  The university is closed for Thanksgiving on Thursday and Friday of that week.  Counting only Monday-to-Friday …</p><p class="meta">1,128 in · 133 out · $0.0064</p><div class="a">**14 working days** remain, excluding today and including Friday, December 11.
+
+- November 20: 1 day
+- November 23–25: 3 days (November 26–27 are closed for Thanksgiving)
+- November 30–December 4: 5 days
+- December 7–11: 5 days</div></li><li><p class="q">L7-chat-release: What is the newest release of LibreChat, and is there anything in it that a deployment pinned to version 0.8.8 should care about, especially…</p><p class="meta">1,109 in · 1,104 out · $0.045</p><div class="a">I can’t verify LibreChat’s live release tag from here, so I can’t name the newest version or confirm a specific security fix for **0.8.8**. GitHub’s [latest stable release](https://github.com/danny-avila/LibreChat/releases/latest) gives the current stable tag and its notes; the [full release list](https://github.com/danny-avila/LibreChat/releases) also includes prereleases.
+
+For a deployment pinned to **0.8.8**, **don’t rely on the newest release notes alone**. A security fix may have shipped in an intervening release without being mentioned again. Check LibreChat’s [published security advisories](https://github.com/danny-avila/LibreChat/security/advisories) for an **affected version range that includes 0.8.8**. If you find one, use its **patched version** as the minimum upgrade target for that issue. Also skim the intervening release notes for security fixes without advisories and for migration or configuration changes that affect the upgrade.
+
+If you have the GitHub CLI, these commands retrieve the stable tag and summarize the published advisory ranges:
+
+```sh
+gh release view -R danny-avila/LibreChat \
+  --json tagName,publishedAt,url --jq &#x27;[.tagName, .publishedAt, .url] | @tsv&#x27;
+
+gh api --paginate &#x27;repos/danny-avila/LibreChat/security-advisories?state=published&amp;per_page=100&#x27; \
+  --jq &#x27;.[] | . as $a | .vulnerabilities[]? |
+    [$a.ghsa_id, $a.summary, .package.name, .vulnerable_version_range,
+     (.patched_versions // &quot;no patch listed&quot;), $a.html_url] | @tsv&#x27;
+```
+
+A clean advisory list is **not** proof that 0.8.8 has no known risk: fixes to bundled dependencies may be documented upstream rather than in a LibreChat advisory.</div></li><li><p class="q">L8-gateway-advisories: Our model gateway runs LiteLLM 1.91.1.  Are there published security advisories that affect that version, and should we upgrade?…</p><p class="meta">1,105 in · 1,330 out · $0.054</p><div class="a">I can’t verify the live advisory feeds from here, so I can’t confirm whether a published advisory affects LiteLLM **1.91.1** or name a verified upgrade target. I’d check the exact release now and **upgrade promptly if it’s in an affected range**. An advisory against LiteLLM generally doesn’t mean 1.91.1 is affected.
+
+Assuming your gateway uses the PyPI `litellm` package, [GitHub’s advisory API filtered to `litellm@1.91.1`](https://api.github.com/advisories?ecosystem=pip&amp;affects=litellm%401.91.1&amp;per_page=100) gives you a direct check. You can also query [PyPI’s metadata for that exact release](https://pypi.org/pypi/litellm/1.91.1/json):
+
+```bash
+curl -fsSL https://pypi.org/pypi/litellm/1.91.1/json |
+  jq &#x27;.vulnerabilities | map(select(.withdrawn == null) | {id, aliases, fixed_in, link})&#x27;
+```
+
+- **If there’s a match:** Read the linked advisory for affected configurations, then pin and test a release that fixes **all** matching advisories. If the vulnerable feature is reachable by untrusted clients, prioritize the rollout; if there’s no fix yet, apply the advisory’s mitigation.
+- **If both checks return `[]`:** Neither source lists a matching advisory for the package version. That alone wouldn’t justify an emergency upgrade. Scan the deployed image or dependency lockfile separately, since those checks don’t cover vulnerabilities in the gateway’s dependencies.</div></li></ol></details>
+
+</main>
+</body>
+</html>

@@ -20,7 +20,7 @@ The picker shows those three and nothing else.  A person can't pick a bare model
 
 ## The pricing mode
 
-Optional, and off unless `TESTBENCH_PRICING_MODEL` is set.  It adds a fourth mode, **Assistant**, whose turns carry the five tools of the pricing service (`pricing/`, its own README): price a prompt, price a pasted usage report or credit bill, price an agent loop, read the measured findings, and build the cost report.  Its prompt is `prompts/pricing.txt` alone, not the kit's base.
+Optional, and off unless `TESTBENCH_PRICING_MODEL` is set.  It adds a fourth mode, **Cost calculator**, whose turns carry the five tools of the pricing service (`pricing/`, its own README): price a prompt, price a pasted usage report or credit bill, price an agent loop, read the measured findings, and build the cost report.  Its prompt is `prompts/pricing.txt` alone, not the kit's base.
 
 - **Only that mode carries the tools.**  Tool schemas ride every turn (about 900 tokens for these five), and the three benchmark modes must keep the token counts they were measured at.  The server is pinned to the mode's spec (`mcpServers`) and hidden from the chat's server menu (`chatMenu: false`), so nobody can add it to another mode.
 - **Two switches it needs, both set only when the mode is on.**  LibreChat 0.8.8 drops an MCP tool from the turn unless the person holds MCP *use* (`interface.mcpServers.use`) and the agents endpoint has the `tools` capability.  Create, share and public stay off, and so does the agent builder.

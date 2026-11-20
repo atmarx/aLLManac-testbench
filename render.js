@@ -80,8 +80,8 @@ const modes = [
     description: "Takes longer and reasons through harder problems." },
   { key: "pro", label: "Pro", model: "gpt-6.2-astra", effort: "high", responses: true,
     description: "The strongest model, for difficult work where quality matters most." },
-  ...(pricingOn ? [{ key: "pricing", label: "Assistant", model: "", effort: "medium", responses: false,
-    description: "Prices prompts and usage reports, and builds the cost report from the testbench's measurements.",
+  ...(pricingOn ? [{ key: "pricing", label: "Cost calculator", model: "", effort: "medium", responses: false,
+    description: "What a prompt or a usage report costs on Edu and on the API, from the testbench's measurements.",
     base: false, mcp: [PRICING_SERVER] }] : []),
 ].map((m) => {
   const P = `TESTBENCH_${m.key.toUpperCase()}`;

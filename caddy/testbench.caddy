@@ -35,7 +35,10 @@
     handle @report_public {
         reverse_proxy testbench-pricing:8080
     }
-    respond /report /report/* 404
+    # A named matcher: inline, `respond /report /report/* 404` takes one path
+    # and makes "/report/*" the body.
+    @report_paths path /report /report/*
+    respond @report_paths 404
 
     reverse_proxy testbench:3080 {
         header_up -X-Tenant-Id

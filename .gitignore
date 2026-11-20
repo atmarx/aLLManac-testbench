@@ -5,3 +5,6 @@
 .env
 # The bench's runs: answers and spend rows, per box.
 /bench/results/
+__pycache__/
+*.pyc
+.pytest_cache/

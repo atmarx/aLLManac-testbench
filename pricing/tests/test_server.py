@@ -26,6 +26,7 @@ ROWS = "email,model,count\na@example.edu,gpt-6.2-thinking,40\nb@example.edu,gpt-
 @pytest.fixture
 def server(monkeypatch):
     monkeypatch.setenv("PRICING_REPORT_URL", LINK)
+    monkeypatch.setenv("PRICING_REPORT_PUBLIC", "on")
     monkeypatch.setenv("PRICING_REPORT_MAX_BYTES", "1000")
     monkeypatch.delenv("PRICING_REPORT_PAGE", raising=False)
     for m in ("server", "pricing"):
@@ -214,3 +215,18 @@ def test_no_page_is_a_404_in_words(server, monkeypatch, tmp_path):
 def test_health(server):
     r = _get(server, "/health")
     assert r.status_code == 200 and r.json()["report_page"] is True
+
+
+def test_no_link_while_the_page_is_unpublished(monkeypatch):
+    # The switch the edge reads: off, the page is a 404, so the tools mustn't
+    # send anyone there, whatever the URL says.
+    monkeypatch.setenv("PRICING_REPORT_URL", LINK)
+    for value in ("off", "", "yes"):
+        monkeypatch.setenv("PRICING_REPORT_PUBLIC", value)
+        for m in ("server", "pricing"):
+            sys.modules.pop(m, None)
+        assert importlib.import_module("server").REPORT_URL == ""
+    monkeypatch.delenv("PRICING_REPORT_PUBLIC")
+    for m in ("server", "pricing"):
+        sys.modules.pop(m, None)
+    assert importlib.import_module("server").REPORT_URL == ""

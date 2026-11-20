@@ -25,13 +25,7 @@ Optional, and off unless `TESTBENCH_PRICING_MODEL` is set.  It adds a fourth mod
 - **Only that mode carries the tools.**  Tool schemas ride every turn (about 900 tokens for these five), and the three benchmark modes must keep the token counts they were measured at.  The server is pinned to the mode's spec (`mcpServers`) and hidden from the chat's server menu (`chatMenu: false`), so nobody can add it to another mode.
 - **Two switches it needs, both set only when the mode is on.**  LibreChat 0.8.8 drops an MCP tool from the turn unless the person holds MCP *use* (`interface.mcpServers.use`) and the agents endpoint has the `tools` capability.  Create, share and public stay off, and so does the agent builder.
 - **The service is `testbench-pricing`,** built from `pricing/`, on the compose network only, at `http://testbench-pricing:8080/mcp` (no trailing slash: a slash gets a 307 LibreChat won't follow).  It holds no secrets and makes no model calls.  The chat waits for it to be healthy, because LibreChat connects to a declared server once, at boot.
-- **The calculator page** is served by the same container at `/report/`.  It reaches the public only if the box routes it: add to the box's copy of `testbench.caddy`, above the `reverse_proxy` line,
-  ```caddy
-  handle /report* {
-      reverse_proxy testbench-pricing:8080
-  }
-  ```
-  and set `TESTBENCH_PRICING_REPORT_URL` to `https://<TESTBENCH_HOST>/report/` so the tools link to it.  Routed, the page needs no sign-in.
+- **The calculator page** is served by the same container at `/report/`, and it's public only with `TESTBENCH_REPORT_PUBLIC=on`.  `caddy/testbench.caddy` reads that switch: on, it routes `/report` and `/report/` to the service and nothing else of it (never `/mcp`), with no sign-in; off, it answers 404 there.  The pricing service reads the same switch and links to the page only while it's on, at `https://<TESTBENCH_HOST>/report/` unless `TESTBENCH_PRICING_REPORT_URL` names another address.  The page is read-only: a GET of one static file baked into the image, and its own CSP (`connect-src 'none'`, `form-action 'none'`) means a bill pasted into its calculator never leaves the browser.  To flip it, change the line in `.env`, then `compose up -d` (it recreates the edge and the service with the new value) and reload the edge.
 
 ## The system prompt
 
@@ -72,6 +66,7 @@ The plumbing lane's, step by step.  Nothing here has run on a box yet.
    edge:
      environment:
        TESTBENCH_HOST: ${TESTBENCH_HOST:?}
+       TESTBENCH_REPORT_PUBLIC: ${TESTBENCH_REPORT_PUBLIC:-off}
    ```
 3. **Give it a host.**  Copy `caddy/testbench.caddy` to `site/caddy/hosts/`.  The box's wildcard name and certificate cover `testbench.`.
 4. **Fill `.env`** from `env.snippet`.  `COMPOSE_PROFILES` is the whole list (`edge,et-al,testbench`).  Make the five secrets once (the commands are in the snippet) and never again.  With `EDGE_TLS=internal`, set `TESTBENCH_EXTRA_CA_CERTS` to the edge's root, which the container already mounts.

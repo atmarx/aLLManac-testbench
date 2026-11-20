@@ -134,14 +134,17 @@ services:
   # The pricing service (pricing/): the cost report's math as MCP tools, for
   # the pricing mode.  No secrets, no model calls, no identity, nothing written
   # to disk, so the root is read-only and every capability is dropped.  No port
-  # is published: the chat reaches it as testbench-pricing:8080/mcp, and the
-  # edge serves its /report/ page only where the box's testbench.caddy routes
-  # it (TESTBENCH_PRICING_REPORT_URL is then that page, for the tools to link).
+  # is published: the chat reaches it as testbench-pricing:8080/mcp.  Its
+  # /report/ page is public only with TESTBENCH_REPORT_PUBLIC=on, the switch
+  # testbench.caddy reads too; then the tools link to it, at
+  # https://TESTBENCH_HOST/report/ unless TESTBENCH_PRICING_REPORT_URL says
+  # otherwise.  Off (the default), the edge answers 404 there and nothing links.
   testbench-pricing:
     profiles: ["testbench"]
     build: ./testbench/pricing
     environment:
-      PRICING_REPORT_URL: ${TESTBENCH_PRICING_REPORT_URL:-}
+      PRICING_REPORT_PUBLIC: ${TESTBENCH_REPORT_PUBLIC:-off}
+      PRICING_REPORT_URL: ${TESTBENCH_PRICING_REPORT_URL:-https://${TESTBENCH_HOST:-}/report/}
     read_only: true
     tmpfs:
       - /tmp

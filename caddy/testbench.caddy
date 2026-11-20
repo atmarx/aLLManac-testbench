@@ -1,6 +1,7 @@
 # The testbench's public host.  A box installs this file at
-# site/caddy/hosts/testbench.caddy, and passes TESTBENCH_HOST into the edge's
-# environment from site/compose.yml (as it does Et Al's hosts).
+# site/caddy/hosts/testbench.caddy, and passes TESTBENCH_HOST and
+# TESTBENCH_REPORT_PUBLIC into the edge's environment from site/compose.yml (as
+# it does Et Al's hosts).
 #
 # On 0.8.8 an ADMIN can write config overrides through /api/admin/config,
 # including an MCP server that gets the container's ${VAR}s filled in.  Nobody
@@ -21,6 +22,20 @@
         Content-Type application/json
     }
     respond @admin_config_write `{"error": "Configuration overrides are turned off on the testbench."}` 403
+
+    # The cost report's page, public only with TESTBENCH_REPORT_PUBLIC=on in
+    # the edge's environment.  Two exact paths, so the pricing service's /mcp
+    # stays on the compose network.  The page is read-only, a GET of a static
+    # file whose own CSP keeps a pasted bill in the browser (README).  Off, the
+    # paths answer 404 here rather than fall through to the chat.
+    @report_public {
+        path /report /report/
+        expression `"{$TESTBENCH_REPORT_PUBLIC}" == "on"`
+    }
+    handle @report_public {
+        reverse_proxy testbench-pricing:8080
+    }
+    respond /report /report/* 404
 
     reverse_proxy testbench:3080 {
         header_up -X-Tenant-Id

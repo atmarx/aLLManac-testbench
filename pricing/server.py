@@ -36,9 +36,12 @@ HERE = Path(__file__).resolve().parent
 # output tokens, so the page is the better route for big files anyway.
 REPORT_MAX_BYTES = int(os.environ.get("PRICING_REPORT_MAX_BYTES", "200000"))
 
-# The full page's public address, for the tools to link to.  Unset, they
-# don't link: a path on a host the reader can't name helps no one.
-REPORT_URL = os.environ.get("PRICING_REPORT_URL", "").strip()
+# The full page's public address, for the tools to link to, and only while
+# the box publishes the page: PRICING_REPORT_PUBLIC=on is the same switch the
+# edge reads before it routes /report/.  Off or unset, they don't link: a link
+# to a 404, or to a host the reader can't name, helps no one.
+REPORT_PUBLIC = os.environ.get("PRICING_REPORT_PUBLIC", "off").strip().lower() == "on"
+REPORT_URL = os.environ.get("PRICING_REPORT_URL", "").strip() if REPORT_PUBLIC else ""
 
 # The page served at /report/, written by pricing's build step.
 REPORT_PAGE = Path(os.environ.get("PRICING_REPORT_PAGE", HERE / "report.html"))

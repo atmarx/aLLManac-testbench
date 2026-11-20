@@ -219,12 +219,20 @@ def price_prompt(mode: str, input_tokens: int | None = None, output_tokens: int 
     api = per_prompt(mode, "avg", cache, tok)
     edu = tok[mode]["edu"]
     r = rates()[MODEL_OF[mode]]
-    return {"mode": mode, "mode_name": NAMES[mode], "model": FINDINGS["rates"]["models"][MODEL_OF[mode]],
-            "input_tokens": tok[mode]["ai"], "output_tokens": tok[mode]["ao"], "cached_share": cache,
-            "api_usd": api, "edu_usd": edu, "edu_multiple": (edu / api) if edu and api else None,
-            # input tokens at which this one prompt costs what Edu charges
-            "break_even_input_tokens": ((edu - tok[mode]["ao"] * r["o"] / 1e6) / (((1 - cache) * r["i"] + cache * r["c"]) / 1e6)) if edu else None,
-            "rates_as_of": FINDINGS["rates"]["source"]}
+    res = {"mode": mode, "mode_name": NAMES[mode], "model": FINDINGS["rates"]["models"][MODEL_OF[mode]],
+           "input_tokens": tok[mode]["ai"], "output_tokens": tok[mode]["ao"], "cached_share": cache,
+           "api_usd": api, "edu_usd": edu, "edu_credits": FINDINGS["edu"]["per_message_credits"][mode], "usd_per_credit": CREDIT,
+           "edu_multiple": (edu / api) if edu and api else None,
+           # input tokens at which this one prompt costs what Edu charges
+           "break_even_input_tokens": ((edu - tok[mode]["ao"] * r["o"] / 1e6) / (((1 - cache) * r["i"] + cache * r["c"]) / 1e6)) if edu else None,
+           "rates_as_of": FINDINGS["rates"]["source"]}
+    res["markdown"] = report(["prompt"], prompt=res)
+    return res
+
+
+def edu_price(usd: float, credits: float) -> str:
+    """Edu's charge for a message, in its own unit and in dollars: never one without the other."""
+    return f"{credits:g} credits ({money(usd)})" if usd else "free"
 
 
 SCENARIOS = [("edu", "Edu credits"), ("a0", "API average, no cache"), ("a1", "API average, cached"),
@@ -293,25 +301,31 @@ def price_usage(text: str, months: float | None = None, cached_share: float = 0.
     return res
 
 
-def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int = 0, answer_tokens: int = 0, model: str | None = "astra") -> dict:
+def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int | None = None, answer_tokens: int | None = None,
+                     model: str | None = "astra") -> dict:
     """One prompt that reads `pages` search results one at a time, re-reading the conversation so far
     (cached) at each step, then thinks and answers.  Against the Edu message it replaces: Pro for
-    Astra, Thinking for Sol."""
+    Astra, Thinking for Sol.  With neither thinking_tokens nor answer_tokens given, the output is the
+    measured average of that Edu mode's prompt, never zero."""
     m = (model or "astra").lower()
     model = "astra" if "astra" in m or m == "pro" else "sol" if "sol" in m or m == "thinking" else None
     if not model:
         raise ValueError("model must be sol or astra (gpt-6.2-sol or gpt-6.2-astra)")
     r = rates()[model]
     base = FINDINGS["agent_loop"]["base_tokens"]
-    edu = FINDINGS["edu"]["per_message_usd"]["pro" if model == "astra" else "thinking"]
+    mode = "pro" if model == "astra" else "thinking"
+    edu = FINDINGS["edu"]["per_message_usd"][mode]
     x, y = int(pages), int(tokens_per_page)
     fresh = base + x * y
     reread = x * base + y * x * (x - 1) / 2
-    out = int(thinking_tokens) + int(answer_tokens)
+    measured = thinking_tokens is None and answer_tokens is None
+    out = tokens()[mode]["ao"] if measured else int(thinking_tokens or 0) + int(answer_tokens or 0)
     c = {"reading_new": fresh * r["i"] / 1e6, "rereading_cached": reread * r["c"] / 1e6, "thinking_and_answer": out * r["o"] / 1e6}
     total = sum(c.values())
     res = {"model": FINDINGS["rates"]["models"][model], "tokens": {"reading_new": fresh, "rereading_cached": reread, "thinking_and_answer": out},
-            "usd": c, "total_usd": total, "edu_usd": edu, "edu_is_cheaper": total >= edu,
+            "usd": c, "total_usd": total, "edu_usd": edu, "edu_credits": FINDINGS["edu"]["per_message_credits"][mode],
+            "edu_mode": NAMES[mode], "edu_is_cheaper": total >= edu,
+            "output_is_measured_average": measured,
             "largest_context": fresh, "past_long_context_threshold": fresh > 272000,
             "note": "Above 272,000 tokens in one request, long-context rates apply; this does not price them."}
     res["markdown"] = report(["agent_loop"], loop=res)
@@ -355,15 +369,26 @@ def _table(head, rows):
 SECTIONS = ["per_question", "time_and_date", "brisbane", "caching", "edu_billing", "usage", "agent_loop"]
 
 
-def report(sections: list[str] | None = None, usage: dict | None = None, loop: dict | None = None) -> str:
+def report(sections: list[str] | None = None, usage: dict | None = None, loop: dict | None = None,
+           prompt: dict | None = None) -> str:
     """Parts of the benchmark report as markdown.  usage is a price_usage() result, loop a
-    price_agent_loop() result; each section that needs one is skipped without it."""
+    price_agent_loop() result, prompt a price_prompt() result; each section that needs one is
+    skipped without it."""
     sections = sections or [s for s in SECTIONS if s not in ("usage", "agent_loop")]
     F, out = FINDINGS, []
     meas, modes = F["measured"], F["modes"]
     for s in sections:
-        if s == "per_question":
-            rows = [[modes[m]["name"], modes[m]["model"], money(F["edu"]["per_message_usd"][m]) if F["edu"]["per_message_usd"][m] else "free",
+        if s == "prompt" and prompt:
+            P = prompt
+            cached = f", {round(P['cached_share'] * 100)}% of the input cached" if P["cached_share"] else ""
+            line = (f"Edu charges {P['edu_multiple']:.1f}x what the API does for this prompt." if P["edu_multiple"]
+                    else "Edu doesn't charge for this mode; the API does.")
+            out.append(f"## One {P['mode_name']} prompt\n\n" + _table(["", "ChatGPT Edu", f"API ({P['model']})"], [
+                ["Price", edu_price(P["edu_usd"], P["edu_credits"]), money(P["api_usd"])],
+                ["Tokens", "billed by the message", f"{P['input_tokens']:,} in, {P['output_tokens']:,} out{cached}"]])
+                + f"\n\n{line}  One credit is ${P['usd_per_credit']:.2f}.")
+        elif s == "per_question":
+            rows = [[modes[m]["name"], modes[m]["model"], edu_price(F["edu"]["per_message_usd"][m], F["edu"]["per_message_credits"][m]),
                      money(meas["api_cost_per_prompt"][m]["average"]), money(meas["api_cost_per_prompt"][m]["max"]),
                      f"about {meas['edu_multiple'][m]}x" if meas["edu_multiple"][m] else "n/a"] for m in modes]
             out.append("## What one question costs\n\n" + _table(["Mode", "API model", "Edu", "API average", "API most", "Edu over API"], rows)
@@ -407,18 +432,19 @@ def report(sections: list[str] | None = None, usage: dict | None = None, loop: d
             out.append("## One prompt that reads the web\n\n" + _table(["Part", "Tokens", "Cost"], [
                 ["Reading each page the first time", f"{L['tokens']['reading_new']:,.0f}", money(L["usd"]["reading_new"])],
                 ["Re-reading earlier pages (cached)", f"{L['tokens']['rereading_cached']:,.0f}", money(L["usd"]["rereading_cached"])],
-                ["Thinking and answer", f"{L['tokens']['thinking_and_answer']:,.0f}", money(L["usd"]["thinking_and_answer"])],
+                ["Thinking and answer" + (f" (a measured {L['edu_mode']} average)" if L["output_is_measured_average"] else ""),
+                 f"{L['tokens']['thinking_and_answer']:,.0f}", money(L["usd"]["thinking_and_answer"])],
                 ["**Total**", "", f"**{money(L['total_usd'])}**"]])
-                + f"\n\nOn {L['model']}, against {money(L['edu_usd'])} for the Edu message.  "
+                + f"\n\nOn {L['model']}, against {edu_price(L['edu_usd'], L['edu_credits'])} for the Edu {L['edu_mode']} message.  "
                 + ("At this size the Edu prompt is the better buy." if L["edu_is_cheaper"] else f"Edu costs {L['edu_usd'] / max(L['total_usd'], 1e-9):.1f}x as much."))
     return "\n\n".join(out)
 
 
 # Reader-facing tool descriptions, for server.py.  Plain words: the model shows these to people.
 DESCRIPTIONS = {
-    "price_prompt": "What one prompt costs on ChatGPT Edu and on the API, for a mode (instant, mini, thinking or pro).  Token counts default to what our benchmark measured; give your own to price a longer prompt.  cached_share is the part of the input the API reads from its cache, 0 to 1.",
+    "price_prompt": "What one prompt costs on ChatGPT Edu and on the API, for a mode (instant, mini, thinking or pro).  Token counts default to what our benchmark measured; give your own to price a longer prompt.  cached_share is the part of the input the API reads from its cache, 0 to 1.  Edu's price is in credits and in dollars; show the markdown table as it is.",
     "price_usage": "Price a usage report both ways: Edu credits against the API, at the measured average and at a worst case, with and without caching.  Paste the report's text: the workspace message report (one row per person, with model_to_messages), OpenAI's credit bill, or rows of person, model and prompt count.  For a file over 200 KB, use the calculator page instead; it reads the file in the browser.",
-    "price_agent_loop": "What a single prompt costs when it reads several web pages before answering: each page is new input, everything before it is re-read from the cache, then the model thinks and answers.  Compares it with the Edu message it replaces (Pro for astra, Thinking for sol).",
+    "price_agent_loop": "What a single prompt costs when it reads several web pages before answering: each page is new input, everything before it is re-read from the cache, then the model thinks and answers.  Compares it with the Edu message it replaces (Pro for astra, Thinking for sol).  Leave thinking_tokens and answer_tokens out unless you know them: the tool then uses the measured average for that mode.",
     "findings": "The benchmark's measured findings, with their dates: rates, how Edu bills, cost per question, the time-and-date questions, Brisbane, and caching.",
     "report": "Parts of the benchmark report as markdown tables, ready to show: per_question, time_and_date, brisbane, caching, edu_billing, and (given a pasted report or loop sizes) usage and agent_loop.",
 }

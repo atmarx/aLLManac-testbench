@@ -14,6 +14,8 @@ It is a module, like Et Al: its own repository, checked out at `testbench/` besi
 
 Every value in that table is a line in the box's `.env` (`env.snippet`), so a box at home can point the modes at a local model and a box at work at the Foundry deployments without a change here.
 
+**The effort column is a wish unless the gateway pins it.**  LibreChat 0.8.8 sends a spec's `reasoning_effort` only for model names it takes for a reasoning model (`^o\d` or `gpt-5`), on Chat Completions and Responses alike, and drops it in silence for any other.  `gpt-6.2-*` is neither.  So a box gives each mode a gateway model name of its own that carries the effort (the Lounge's are `testbench-instant`, `testbench-thinking` and `testbench-pro`), and the `*_MODEL` lines name those.  The `*_EFFORT` lines change nothing on such a name.  They stay as the record of what each mode is meant to be.  Read `reasoning_tokens` in the gateway's spend rows to check.
+
 The picker shows those three and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no web search, no memory and no sharing, and the three modes have no tools.  Temporary chats work as LibreChat's default allows.
 
 ## The pricing mode
@@ -121,7 +123,7 @@ Verified in the pinned 0.8.8 image, by reading its code or running it:
 Not verified until it runs on a box:
 
 - That the picker shows exactly the three modes.  The local boot had no realm to sign in to.
-- That the effort and the Responses reasoning reach Azure through the gateway (step 6).
+- The effort was on this list.  Measured on the Lounge (2026-11-19): from the spec it never reaches Azure for a `gpt-6.x` name, and pinned at the gateway it does.  See "The effort column is a wish" above.
 - That a second turn reads the prompt from cache.
-- That `contextCost` shows a price for the 6.2 names.  LibreChat says a point release inherits its family's pricing; nobody has looked.
+- What `contextCost` shows.  The modes now run on the gateway's own names, which LibreChat's price table doesn't know, so the composer shows either no price or a default rate.  Nobody has looked.  Either way it is not the cost of record: the gateway's spend rows are.
 - How 0.8.8 behaves at the window's edge with summarization left at its default.  At 128,000 tokens the bench's prompts never reach it.

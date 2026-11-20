@@ -94,6 +94,19 @@ class Loop(unittest.TestCase):
         self.assertEqual(L["tokens"], {"reading_new": 1300 + 3000, "rereading_cached": 3 * 1300 + 1000 * 3, "thinking_and_answer": 1000})
         self.assertAlmostEqual(L["total_usd"], (4300 * 2 + 6900 * 0.10 + 1000 * 10) / 1e6)
 
+    def test_output_left_out_is_the_measured_average_not_zero(self):
+        m = P.FINDINGS["measured"]["tokens_per_prompt"]
+        for model, mode in (("astra", "pro"), ("sol", "thinking")):
+            L = P.price_agent_loop(5, 3000, model=model)
+            self.assertEqual(L["tokens"]["thinking_and_answer"], m[mode]["out"])
+            self.assertTrue(L["output_is_measured_average"])
+            self.assertIn("measured", L["markdown"])
+        # one size given: the other is zero, and nothing is called measured
+        L = P.price_agent_loop(5, 3000, thinking_tokens=900)
+        self.assertEqual(L["tokens"]["thinking_and_answer"], 900)
+        self.assertFalse(L["output_is_measured_average"])
+        self.assertNotIn("measured", L["markdown"])
+
 
 class Interface(unittest.TestCase):
     """What server.py passes in."""
@@ -106,6 +119,15 @@ class Interface(unittest.TestCase):
         self.assertEqual(P.price_agent_loop(2, 100, model="gpt-6.2-sol")["model"], "gpt-6.2-sol")
         with self.assertRaises(ValueError):
             P.price_agent_loop(2, 100, model="turbo")
+
+    def test_edu_is_priced_in_credits_and_dollars_together(self):
+        p = P.price_prompt("pro")
+        self.assertEqual((p["edu_credits"], p["edu_usd"]), (50, 2.0))
+        self.assertAlmostEqual(p["edu_credits"] * p["usd_per_credit"], p["edu_usd"])
+        self.assertIn("50 credits ($2.00)", p["markdown"])
+        self.assertNotIn("2 credits", p["markdown"])
+        self.assertIn("free", P.price_prompt("instant")["markdown"])
+        self.assertIn("10 credits ($0.40)", P.price_agent_loop(2, 100, model="sol")["markdown"])
 
     def test_results_carry_markdown(self):
         self.assertIn("| Mini |", P.price_usage(SIMPLE)["markdown"])

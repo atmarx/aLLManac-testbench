@@ -32,7 +32,9 @@ DESCRIPTION = (
     f"A call stops after {sandbox.CPU_SECONDS} seconds of computing or {sandbox.WALL_SECONDS} "
     f"seconds in all, and has {sandbox.MEMORY_MIB} MB of memory.  Print the numbers you want "
     "to report; draw with matplotlib and don't call savefig or show, the figures are "
-    f"collected for you (up to {sandbox.FIGURES_MAX})."
+    f"collected for you (up to {sandbox.FIGURES_MAX}).  With each figure, also print the "
+    "numbers it shows (axis ranges, extremes, roots, crossings): you see a figure only in "
+    "the turn that drew it, and on later turns the printed text is all you have of it."
 )
 
 

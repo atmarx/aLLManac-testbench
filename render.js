@@ -77,7 +77,7 @@ const PRICING_SERVER = "pricing";
 // carry the compute service's one tool, run_python.  The service sits behind
 // its own compose profile (it needs Landlock ABI 6), so a box turns on both.
 const computeOn = (env.TESTBENCH_COMPUTE_MODEL ?? "").trim() !== "";
-const COMPUTE_SERVER = "compute";
+const COMPUTE_SERVER = "python";
 const anyTools = pricingOn || computeOn;
 
 const modes = [

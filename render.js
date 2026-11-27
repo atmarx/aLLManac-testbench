@@ -73,6 +73,13 @@ function prompt(mode, withBase = true) {
 const pricingOn = (env.TESTBENCH_PRICING_MODEL ?? "").trim() !== "";
 const PRICING_SERVER = "pricing";
 
+// The math mode, the same way: TESTBENCH_COMPUTE_MODEL set, a mode whose turns
+// carry the compute service's one tool, run_python.  The service sits behind
+// its own compose profile (it needs Landlock ABI 6), so a box turns on both.
+const computeOn = (env.TESTBENCH_COMPUTE_MODEL ?? "").trim() !== "";
+const COMPUTE_SERVER = "compute";
+const anyTools = pricingOn || computeOn;
+
 const modes = [
   { key: "instant", label: "Instant", model: "gpt-6.2-sol", effort: "low", responses: false,
     description: "Quick answers for everyday questions." },
@@ -83,6 +90,9 @@ const modes = [
   ...(pricingOn ? [{ key: "pricing", label: "Cost calculator", model: "", effort: "medium", responses: false,
     description: "What a prompt or a usage report costs on Edu and on the API, from the testbench's measurements.",
     base: false, mcp: [PRICING_SERVER] }] : []),
+  ...(computeOn ? [{ key: "compute", label: "Math & graphs", model: "", effort: "high", responses: false,
+    description: "Works a problem by writing and running Python, and draws the graphs.",
+    base: false, mcp: [COMPUTE_SERVER] }] : []),
 ].map((m) => {
   const P = `TESTBENCH_${m.key.toUpperCase()}`;
   const effort = need(`${P}_EFFORT`, m.effort);
@@ -114,32 +124,46 @@ const specs = modes.map((m, i) => `    - name: ${q(m.key)}
         maxContextTokens: ${m.context}
         promptPrefix: ${q(m.prefix)}`).join("\n");
 
-// The pricing service: the compose network's name, no secrets, no identity
-// headers (it has no use for either).  /mcp with no trailing slash: a slash
+// The tool servers: compose network names, no secrets, no identity headers
+// (neither service has a use for them).  /mcp with no trailing slash: a slash
 // gets a 307 the client won't follow.  allowedDomains gates declared servers
-// too, and lists the host the URL names; allowedAddresses lets LibreChat's
+// too, and lists each host a URL names; allowedAddresses lets LibreChat's
 // SSRF guard past a private address.
-function mcpBlock() {
-  const url = need("TESTBENCH_PRICING_URL", "http://testbench-pricing:8080/mcp");
+function serverUrl(name, fallback) {
+  const url = need(name, fallback);
   const u = new URL(url);
   if (u.pathname.endsWith("/")) {
-    console.error(`testbench: TESTBENCH_PRICING_URL ends in a slash; the server answers that with a 307 LibreChat won't follow.`);
+    console.error(`testbench: ${name} ends in a slash; the server answers that with a 307 LibreChat won't follow.`);
     process.exit(1);
   }
-  const hostPort = `${u.hostname}:${u.port || (u.protocol === "https:" ? 443 : 80)}`;
+  return { url, host: u.hostname, hostPort: `${u.hostname}:${u.port || (u.protocol === "https:" ? 443 : 80)}` };
+}
+
+function mcpBlock() {
+  const servers = [
+    ...(pricingOn ? [{ key: PRICING_SERVER, ...serverUrl("TESTBENCH_PRICING_URL", "http://testbench-pricing:8080/mcp"),
+      title: "Pricing", description: "The testbench's cost calculator and measured findings.",
+      timeout: null }] : []),
+    // timeout: a call may wait 10 s for a slot and then run for the worker's
+    // 45 s wall clock.  Unset, LibreChat 0.8.8 passes none and the MCP SDK's
+    // 60 s applies, which that leaves almost no room under.
+    ...(computeOn ? [{ key: COMPUTE_SERVER, ...serverUrl("TESTBENCH_COMPUTE_URL", "http://testbench-compute:8080/mcp"),
+      title: "Python", description: "Runs a short Python program in a sealed sandbox and returns its output and figures.",
+      timeout: 90000 }] : []),
+  ];
   return `
 mcpSettings:
-  allowedAddresses: [${q(hostPort)}]
-  allowedDomains: [${q(u.hostname)}]
+  allowedAddresses: [${servers.map((s) => q(s.hostPort)).join(", ")}]
+  allowedDomains: [${servers.map((s) => q(s.host)).join(", ")}]
 
 mcpServers:
-  ${PRICING_SERVER}:
+${servers.map((s) => `  ${s.key}:
     type: streamable-http
-    url: ${q(url)}
-    title: "Pricing"
-    description: "The testbench's cost calculator and measured findings."
-    # Never offered in the chat's menu: only the pricing mode carries it.
-    chatMenu: false
+    url: ${q(s.url)}
+    title: ${q(s.title)}
+    description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}
+    # Never offered in the chat's menu: only its own mode carries it.
+    chatMenu: false`).join("\n")}
 `;
 }
 
@@ -172,10 +196,10 @@ interface:
     use: false
   # use: a spec's own server needs the person to hold MCP use, or its tools
   # are dropped from the turn.  With it on, the chat's server menu offers only
-  # servers whose chatMenu isn't false, and the pricing server's is.  Nobody
+  # servers whose chatMenu isn't false, and every server here is.  Nobody
   # can add one: create, share and public stay off.
   mcpServers:
-    use: ${pricingOn}
+    use: ${anyTools}
     create: false
     share: false
     public: false
@@ -231,8 +255,8 @@ endpoints:
     disableBuilder: true
     # tools: without it an ephemeral chat's MCP tools are filtered out of the
     # turn.  The builder stays off, so only a spec can attach one.
-    capabilities: [${pricingOn ? q("tools") : ""}]
-${pricingOn ? mcpBlock() : ""}`;
+    capabilities: [${anyTools ? q("tools") : ""}]
+${anyTools ? mcpBlock() : ""}`;
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, yaml);

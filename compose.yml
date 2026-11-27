@@ -9,7 +9,10 @@
 #       project_directory: .
 #
 # Its services sit behind the `testbench` profile; add it to COMPOSE_PROFILES
-# in the box's .env (the whole list: edge,et-al,testbench).
+# in the box's .env (the whole list: edge,et-al,testbench).  The compute
+# service has a profile of its own, `testbench-compute`, because it needs the
+# host's Landlock at ABI 6: a box without it leaves the profile off and keeps
+# the rest of the testbench.
 #
 # It shares nothing with the box's chat but the network: its own Mongo, its own
 # sign-in client, its own gateway key.  No port is published; the box's edge
@@ -125,6 +128,13 @@ services:
       TESTBENCH_PRICING_CONTEXT: ${TESTBENCH_PRICING_CONTEXT:-128000}
       TESTBENCH_PRICING_RESPONSES: ${TESTBENCH_PRICING_RESPONSES:-false}
       TESTBENCH_PRICING_URL: http://testbench-pricing:8080/mcp
+      # The math mode: a fifth spec carrying the compute service's one tool.
+      # Unset model, no fifth mode (render.js).
+      TESTBENCH_COMPUTE_MODEL: ${TESTBENCH_COMPUTE_MODEL:-}
+      TESTBENCH_COMPUTE_EFFORT: ${TESTBENCH_COMPUTE_EFFORT:-high}
+      TESTBENCH_COMPUTE_CONTEXT: ${TESTBENCH_COMPUTE_CONTEXT:-128000}
+      TESTBENCH_COMPUTE_RESPONSES: ${TESTBENCH_COMPUTE_RESPONSES:-false}
+      TESTBENCH_COMPUTE_URL: http://testbench-compute:8080/mcp
     volumes:
       # The module itself, read-only: render.js and the prompts.  A directory,
       # never a single file, so a `git pull` here reaches the container.
@@ -141,6 +151,14 @@ services:
       # LibreChat connects to a declared server once, at boot.
       testbench-pricing:
         condition: service_healthy
+      # Not required: with the testbench-compute profile off, the chat starts
+      # without it, and the math mode stays off too (no TESTBENCH_COMPUTE_MODEL).
+      testbench-compute:
+        condition: service_healthy
+        required: false
+    # default: the gateway and the edge.  testbench-compute: the one network
+    # the compute service is on, so the chat is the only thing that reaches it.
+    networks: [default, testbench-compute]
     restart: unless-stopped
 
   # The pricing service (pricing/): the cost report's math as MCP tools, for
@@ -171,6 +189,43 @@ services:
       retries: 8
       start_period: 10s
     restart: unless-stopped
+
+  # The compute service (compute/): run_python in a sealed worker per call.  The
+  # input is code, so it is walled four ways (compute/README.md): seccomp and
+  # Landlock in each worker, these container settings, and a network with no
+  # way out.  It is on testbench-compute alone, which is internal, so it can
+  # reach nothing and only the chat can reach it.  No secrets, no identity, no
+  # port.  /health is 503 below Landlock ABI 6, and then nothing runs.
+  testbench-compute:
+    profiles: ["testbench-compute"]
+    build: ./testbench/compute
+    init: true
+    environment:
+      COMPUTE_WORKERS: ${TESTBENCH_COMPUTE_WORKERS:-2}
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Two workers at 2 GiB each, plus the server and the fork server.  A box
+    # that raises COMPUTE_WORKERS raises this with it.
+    mem_limit: ${TESTBENCH_COMPUTE_MEM:-5g}
+    memswap_limit: ${TESTBENCH_COMPUTE_MEM:-5g}
+    pids_limit: 64
+    networks: [testbench-compute]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 15s
+    restart: unless-stopped
+
+networks:
+  # The chat and the compute service, and nothing else.  internal: no route
+  # off the host, so a program that got past the worker's seals still has
+  # nowhere to send anything.
+  testbench-compute:
+    internal: true
 
 volumes:
   testbench-mongo-data:

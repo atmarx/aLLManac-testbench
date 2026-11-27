@@ -37,6 +37,11 @@ DESCRIPTION = (
     "the turn that drew it, and on later turns the printed text is all you have of it."
 )
 
+# First in the schema, because the chat reads the first argument named intent
+# as the call's label.  A call without it still runs.
+INTENT = ("A few plain words, for the person watching, on what this run does, "
+          "such as \"Plotting the ball's path\" or \"Solving for the landing time\".")
+
 
 def _reason(status):
     """Words for a worker that ended without an answer."""
@@ -98,6 +103,8 @@ def build():
     from fastmcp.tools.tool import ToolResult
     from mcp.types import ImageContent, TextContent
     import base64
+    from typing import Annotated
+    from pydantic import Field
     from starlette.requests import Request
     from starlette.responses import JSONResponse
 
@@ -106,7 +113,13 @@ def build():
     @mcp.tool(description=DESCRIPTION, annotations={
         "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False,
         "openWorldHint": False})
-    def run_python(code: str) -> ToolResult:
+    def run_python(
+        intent: Annotated[str, Field(description=INTENT)] = "",
+        *,
+        code: Annotated[str, Field(description="The whole Python program to run.")],
+    ) -> ToolResult:
+        # intent is for the person watching: the chat shows it as the call's
+        # label in place of "Ran run_python".  It's never run or returned.
         try:
             answer = execute(code)
         except ValueError as e:

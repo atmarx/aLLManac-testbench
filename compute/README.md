@@ -8,6 +8,10 @@ It exists because a vendor's own chat answers a physics prompt with graphs by wr
 
 numpy, scipy, sympy (with mpmath) and matplotlib, at the versions pinned in `requirements.txt`.  Nothing else, and no pip: a new package is a change to that file and a rebuild.
 
+**The tool's arguments are `intent` and `code`, in that order.**  `intent` is a few plain words on what the run does, for the person watching: LibreChat 0.8.8 shows the first argument named `intent` as the call's label, in place of "Ran run_python".  The server never runs or returns it, and a call without it still runs.
+
+**A figure left at matplotlib's default size comes back 768 × 480 px** (5.12 × 3.2 in at 150 dpi, with `figure.autolayout` on so the labels stay inside it).  The chat draws a tool's image at most 512 px wide and 45% of the window tall, so this fills the width with text that reads at about 14 px, and it costs the model the same two image tiles as matplotlib's own 640 × 480.  A model that sets its own `figsize` still gets 150 dpi, scaled down to fit `COMPUTE_FIGURE_PX_MAX`.
+
 Each call starts fresh.  No variables, files or imports carry over, so the model sends the whole program every time (the tool's description tells it so).  A call has a scratch directory for its own files, emptied when it ends.
 
 ## The limits

@@ -304,3 +304,32 @@ def test_the_tool_is_described_and_read_only():
     (tool,) = asyncio.run(go())
     assert tool.name == "run_python" and "numpy" in tool.description
     assert tool.annotations.openWorldHint is False
+    # The chat labels the call with the first argument if it's named intent.
+    assert list(tool.inputSchema["properties"]) == ["intent", "code"]
+    assert tool.inputSchema["required"] == ["code"]
+
+
+@needs_landlock
+@pytest.mark.parametrize("args", [
+    {"intent": "Adding two numbers " * 30, "code": "print(1 + 1)"},
+    {"code": "print(1 + 1)"},
+])
+def test_a_call_runs_with_or_without_an_intent(srv, args):
+    import asyncio
+    from fastmcp import Client
+
+    async def go():
+        async with Client(srv) as c:
+            return await c.call_tool("run_python", args)
+    got = asyncio.run(go())
+    assert got.content[0].text == "2"
+
+
+@needs_landlock
+def test_a_default_figure_fills_the_chats_width(srv):
+    """The chat draws it at most 512 px wide; 768 x 480 fills that, sharp."""
+    text, figs = run("import matplotlib.pyplot as plt\nplt.plot([1, 2]); plt.xlabel('x')\n"
+                     "plt.gcf().canvas.draw(); r = plt.gcf().canvas.get_renderer()\n"
+                     "print(plt.gca().xaxis.label.get_window_extent(r).y0 > 0)")
+    assert struct.unpack(">II", figs[0][16:24]) == (768, 480)
+    assert text.startswith("True")    # the axis label is inside the figure

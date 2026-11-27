@@ -359,6 +359,14 @@ class _Capped:
         return "".join(self.parts)
 
 
+# The chat draws a tool's image at most 512 px wide and 45% of the window tall.
+# A default figure of 5.12 x 3.2 in at 150 dpi is 768 x 480 px: it fills that
+# width in any window 712 px tall or more, 10 pt text lands near 14 px, and it's
+# the same two image tiles to the model as matplotlib's own 640 x 480.
+FIGURE_INCHES = (5.12, 3.2)
+FIGURE_DPI = 150.0
+
+
 def _figures(plt):
     """Every open figure as PNG, scaled down to fit FIGURE_PX_MAX."""
     import io
@@ -369,7 +377,7 @@ def _figures(plt):
             continue
         fig = plt.figure(n)
         w, h = fig.get_size_inches()
-        dpi = min(100.0, FIGURE_PX_MAX / max(w, h, 0.01))
+        dpi = min(FIGURE_DPI, FIGURE_PX_MAX / max(w, h, 0.01))
         bio = io.BytesIO()
         fig.savefig(bio, format="png", dpi=dpi)
         data = bio.getvalue()
@@ -469,6 +477,8 @@ def _preload():
         os.environ[k] = "1"
     import matplotlib
     matplotlib.use("Agg")
+    matplotlib.rcParams["figure.figsize"] = FIGURE_INCHES
+    matplotlib.rcParams["figure.autolayout"] = True    # labels inside a figure that small
     for name in PRELOAD:
         importlib.import_module(name)
     tasks = len(os.listdir("/proc/self/task"))

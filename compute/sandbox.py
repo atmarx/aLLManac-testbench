@@ -110,6 +110,39 @@ _ARCH = {
                              "pidfd_getfd": 438},
                 220, 435),
 }
+# The kernel's wider surface, denied here as well as by the runtime's own
+# profile: Docker's default blocks these, but a pod that runs Unconfined (or
+# a debugging seccomp=unconfined) would leave the worker's filter to stand
+# alone.  Namespaces first: clone can't make one (it passes only threads),
+# but unshare and setns are calls of their own.
+_KERNEL = {
+    "x86_64": {"unshare": 272, "setns": 308, "bpf": 321, "keyctl": 250, "add_key": 248,
+               "request_key": 249, "perf_event_open": 298, "userfaultfd": 323,
+               "mount": 165, "umount2": 166, "pivot_root": 155, "chroot": 161,
+               "open_tree": 428, "move_mount": 429, "fsopen": 430, "fsconfig": 431,
+               "fsmount": 432, "fspick": 433, "mount_setattr": 442,
+               "name_to_handle_at": 303, "open_by_handle_at": 304, "fanotify_init": 300,
+               "kexec_load": 246, "kexec_file_load": 320, "init_module": 175,
+               "finit_module": 313, "delete_module": 176, "reboot": 169, "swapon": 167,
+               "swapoff": 168, "acct": 163, "quotactl": 179, "quotactl_fd": 443,
+               "lookup_dcookie": 212, "syslog": 103, "vhangup": 153, "settimeofday": 164,
+               "clock_settime": 227, "adjtimex": 159, "clock_adjtime": 305,
+               "sethostname": 170, "setdomainname": 171, "process_madvise": 440,
+               "kcmp": 312, "iopl": 172, "ioperm": 173},
+    "aarch64": {"unshare": 97, "setns": 268, "bpf": 280, "keyctl": 219, "add_key": 217,
+                "request_key": 218, "perf_event_open": 241, "userfaultfd": 282,
+                "mount": 40, "umount2": 39, "pivot_root": 41, "chroot": 51,
+                "open_tree": 428, "move_mount": 429, "fsopen": 430, "fsconfig": 431,
+                "fsmount": 432, "fspick": 433, "mount_setattr": 442,
+                "name_to_handle_at": 264, "open_by_handle_at": 265, "fanotify_init": 262,
+                "kexec_load": 104, "kexec_file_load": 294, "init_module": 105,
+                "finit_module": 273, "delete_module": 106, "reboot": 142, "swapon": 224,
+                "swapoff": 225, "acct": 89, "quotactl": 60, "quotactl_fd": 443,
+                "lookup_dcookie": 18, "syslog": 116, "vhangup": 58, "settimeofday": 170,
+                "clock_settime": 112, "adjtimex": 171, "clock_adjtime": 266,
+                "sethostname": 161, "setdomainname": 162, "process_madvise": 440,
+                "kcmp": 272},
+}
 _X32 = 0x40000000
 _LD_ABS, _JEQ, _JGE, _JSET, _RET = 0x20, 0x15, 0x35, 0x45, 0x06
 _ALLOW, _ERRNO, _KILL = 0x7FFF0000, 0x00050000, 0x80000000
@@ -121,10 +154,11 @@ _PR_SET_DUMPABLE = 4
 
 
 def _filter(machine):
-    """Wrong architecture is killed; the listed calls get EPERM; clone3 gets
+    """Wrong architecture is killed; the listed calls (and _KERNEL's) get EPERM; clone3 gets
     ENOSYS (its flags are in a struct seccomp can't read, and glibc then
     falls back to clone); clone is allowed only for a thread."""
     audit, calls, clone, clone3 = _ARCH[machine]
+    calls = {**calls, **_KERNEL[machine]}
     prog = []
 
     def op(code, k=0, jt=None, jf=None):

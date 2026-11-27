@@ -147,6 +147,25 @@ def test_no_exec_even_by_hand(srv):
 
 
 @needs_landlock
+@pytest.mark.parametrize("call, args", [
+    ("unshare", "0x10000000"),        # CLONE_NEWUSER: a user namespace, and its capabilities
+    ("setns", "-1, 0"),
+    ("keyctl", "0, -3"),              # KEYCTL_GET_KEYRING_ID of the session keyring
+    ("perf_event_open", "0, 0, -1, -1, 0"),
+    ("userfaultfd", "0"),
+    ("bpf", "0, 0, 0"),
+])
+def test_no_namespaces_or_kernel_surface_even_by_raw_syscall(srv, call, args):
+    """Denied by the worker's own filter, not left to the runtime's profile: a
+    seccomp=unconfined container or a pod without RuntimeDefault keeps this wall."""
+    import platform
+    nr = sandbox._KERNEL[platform.machine()][call]
+    text, _ = run(f"import ctypes\nlibc = ctypes.CDLL(None, use_errno=True)\n"
+                  f"print(libc.syscall({nr}, {args}), ctypes.get_errno())")
+    assert text == "-1 1"
+
+
+@needs_landlock
 def test_no_ptrace_of_the_parent(srv):
     text, _ = run("import ctypes, os\nlibc = ctypes.CDLL(None, use_errno=True)\n"
                   "print(libc.ptrace(16, os.getppid(), 0, 0), ctypes.get_errno())")

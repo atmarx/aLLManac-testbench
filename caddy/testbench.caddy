@@ -8,13 +8,15 @@
 # is an ADMIN here (no admin role is mapped, and an OpenID sign-in makes an
 # ordinary user), but this container holds the gateway key and the sign-in
 # secret, so the edge refuses every write to that route anyway, as it does on
-# the platform's course hosts.
+# the platform's course hosts.  Likewise /api/admin/langfuse, which stores a
+# Langfuse connection that would receive every trace (compose.yml turns
+# tracing off as well).
 {$TESTBENCH_HOST} {
     tls {$EDGE_TLS:internal}
     import upgrade_page
 
     @admin_config_write {
-        path /api/admin/config*
+        path /api/admin/config* /api/admin/langfuse*
         not method GET HEAD
     }
     header @admin_config_write {

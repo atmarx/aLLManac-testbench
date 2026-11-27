@@ -60,6 +60,11 @@ services:
       # unset SEARCH would still leave LibreChat looking for a Meili.
       SEARCH: "false"
       SCHEDULES_SINGLE_PROCESS: "true"
+      # Off: 0.8.8 traces to Langfuse by default, and with no LANGFUSE_* keys
+      # it sends every trace to a connection an ADMIN stores through
+      # /api/admin/langfuse.  Nobody is an ADMIN here; the edge refuses that
+      # route too (caddy/testbench.caddy).
+      LANGFUSE_TRACING_ENABLED: "false"
       # The zone {{current_date}} is written in, so the date in the prompt
       # turns over at the institution's midnight, not UTC's.
       TZ: ${TESTBENCH_TZ:-UTC}

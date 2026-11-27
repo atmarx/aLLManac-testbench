@@ -21,6 +21,11 @@ services:
   testbench-mongo:
     profiles: ["testbench"]
     image: ${MONGO_IMAGE:-mongo:7}
+    # Every container has a cap (the platform's docs/design-walls.md, "Memory
+    # caps"), and Mongo needs one most: WiredTiger sizes its cache from the
+    # memory it sees at start, the VM's on a ballooning box without a limit.
+    # Peak on the homelab Lounge, 2026-11-27: 690 MiB, page cache included.
+    mem_limit: ${TESTBENCH_MEM_MONGO:-1536m}
     # WiredTiger's open files: Docker's soft limit of 1024 is below MongoDB's
     # documented floor of 64000 (the platform's own Mongo crossed it).
     ulimits:
@@ -38,6 +43,8 @@ services:
 
   testbench:
     profiles: ["testbench"]
+    # The platform's chat default.  Peak on the homelab Lounge: 635 MiB.
+    mem_limit: ${TESTBENCH_MEM_CHAT:-1536m}
     image: ${LIBRECHAT_IMAGE:-ghcr.io/librechat-ai/librechat:v0.8.8@sha256:5b706bcee1ca154a1e2987303aaeca0eb27f97919cccee4bb604226c2f8abf61}
     # The config is written at every start, from the module's prompts and the
     # values below, and checked against this image's own schema; a bad one
@@ -142,6 +149,8 @@ services:
   testbench-pricing:
     profiles: ["testbench"]
     build: ./testbench/pricing
+    # Peak on the homelab Lounge: 76 MiB.
+    mem_limit: ${TESTBENCH_MEM_PRICING:-256m}
     environment:
       PRICING_REPORT_PUBLIC: ${TESTBENCH_REPORT_PUBLIC:-off}
       PRICING_REPORT_URL: ${TESTBENCH_PRICING_REPORT_URL:-https://${TESTBENCH_HOST:-}/report/}

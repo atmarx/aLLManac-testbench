@@ -24,9 +24,9 @@ exactly the rows with that end_user, apart from everyone else's.  At the end
 the user, its chats and its messages are deleted (--keep leaves them).  The
 spend rows stay: they are the result.
 
-**Which modes.**  Instant, Thinking and Pro only.  The pricing mode carries
-tool schemas and calls tools, so its turns aren't comparable, and the run
-refuses it.
+**Which modes.**  Instant, Thinking and Pro only.  The pricing and math modes
+carry tool schemas and call tools, so their turns aren't comparable, and the
+run refuses them.
 
 **What it writes.**  bench/results/<run>.jsonl, one line per turn: the mode,
 the question, the answer the person would see, and the turn's spend row

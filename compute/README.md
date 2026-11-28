@@ -1,6 +1,6 @@
 # The compute service
 
-One MCP tool, `run_python(code)`, for the testbench's maths-and-graphs mode.  The model writes a short Python program; a sealed, throwaway worker runs it; what it printed comes back as text, and each matplotlib figure it left open comes back as a PNG image.
+One MCP tool, `run_python(intent, code)`, for the testbench's Math & graphs mode.  The model writes a short Python program; a sealed, throwaway worker runs it; what it printed comes back as text, and each matplotlib figure it left open comes back as a PNG image.
 
 It exists because a vendor's own chat answers a physics prompt with graphs by writing Python and running it in the vendor's sandbox.  The testbench rents the same models; this is the sandbox.  It's experimental and in one mode only: everywhere else, "no code runs on our side" still holds.
 
@@ -56,7 +56,7 @@ The input is code, so every wall assumes the worker is hostile.  The pattern is 
 
 ```yaml
   testbench-compute:
-    profiles: ["testbench"]
+    profiles: ["testbench-compute"]
     build: ./testbench/compute
     init: true
     read_only: true
@@ -72,9 +72,12 @@ The input is code, so every wall assumes the worker is hostile.  The pattern is 
       timeout: 10s
       retries: 8
       start_period: 15s
+    networks: [testbench-compute]
 ```
 
-The chat reaches it at `http://testbench-compute:8080/mcp`, with no trailing slash.  Its only peer should be the testbench's chat: a network of its own with `internal: true` and those two members, as unithumb's is.  Docker's default seccomp profile allows the Landlock calls.  On k3s or another containerd runtime, set `seccompProfile: RuntimeDefault` in the pod's `securityContext` anyway: pods run Unconfined without it, and the outer wall should be stated, not assumed.
+That is the block in the module's `compose.yml`, which also declares the `testbench-compute` network as `internal: true` and puts the chat on it.
+
+The chat reaches it at `http://testbench-compute:8080/mcp`, with no trailing slash.  Its only peer is the testbench's chat: a network of its own with `internal: true` and those two members, as unithumb's is.  Docker's default seccomp profile allows the Landlock calls.  On k3s or another containerd runtime, set `seccompProfile: RuntimeDefault` in the pod's `securityContext` anyway: pods run Unconfined without it, and the outer wall should be stated, not assumed.
 
 **The host needs Landlock** in its LSM list (`cat /sys/kernel/security/lsm`) at ABI 6 or later, which means Linux 6.12 or newer; Debian 13's and Rocky 10's 6.12 kernels have it.  `/health` reports the ABI either way: `{"status": "ok", "landlock": 6, "landlock_min": 6}`, or 503 with `"no-landlock"`.
 

@@ -175,10 +175,10 @@ cache: true
 registration:
   socialLogins: ["openid"]
 
-# The three modes are the whole picker.  With a spec list, LibreChat turns
+# The modes are the whole picker.  With a spec list, LibreChat turns
 # modelSelect, parameters and presets off unless told otherwise; here off is
 # what we want, so a person can't pick a bare model or change a mode's prompt
-# or effort.  enforce: every request must name one of the three specs.
+# or effort.  enforce: every request must name one of the specs.
 interface:
   modelSelect: false
   parameters: false

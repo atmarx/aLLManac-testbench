@@ -1,5 +1,6 @@
 # The testbench: a second LibreChat beside a portal box's own chat, offering
-# three modes (Instant, Thinking, Pro) and nothing else.  NOT part of the core
+# three modes (Instant, Thinking, Pro), and two optional ones with tools (the
+# cost calculator and the math mode).  NOT part of the core
 # stack.  A box pulls it in from its own site/compose.yml, the same way it
 # pulls in Et Al, with the platform's directory as the project directory so
 # the ./testbench paths below resolve there:

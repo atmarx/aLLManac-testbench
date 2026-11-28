@@ -375,7 +375,7 @@ STYLE = {
     "axes.spines.top": False, "axes.spines.right": False,
     "axes.grid": True, "grid.alpha": 0.3, "axes.axisbelow": True,
     "lines.linewidth": 2.0, "legend.frameon": False,
-    "axes.titlesize": "large", "axes.titleweight": "semibold",
+    "axes.titlesize": "large", "axes.titleweight": "bold",   # DejaVu has no semibold: a warning in every run
     "axes3d.xaxis.panecolor": (0.97, 0.97, 0.98, 1.0),
     "axes3d.yaxis.panecolor": (0.97, 0.97, 0.98, 1.0),
     "axes3d.zaxis.panecolor": (0.97, 0.97, 0.98, 1.0),

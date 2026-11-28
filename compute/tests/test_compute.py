@@ -360,6 +360,17 @@ def test_a_crop_never_loses_the_figure_or_passes_the_cap(srv, code):
 
 
 @needs_landlock
+def test_a_titled_figure_prints_nothing_the_program_didnt(srv):
+    """The house style must not put a font warning in front of the program's own output."""
+    # pytest's logging plugin hangs a handler on the root logger, and the
+    # workers inherit it; the server has none, so a warning goes to stderr.
+    text, figs = run("import logging; logging.getLogger().handlers.clear()\n"
+                     "import matplotlib.pyplot as plt\nplt.plot([1, 2]); plt.title('t'); plt.gcf().canvas.draw()\n"
+                     "print('only this')")
+    assert text.splitlines()[0] == "only this" and "findfont" not in text
+
+
+@needs_landlock
 def test_the_house_style_is_a_default_the_program_can_override(srv):
     text, _ = run("import matplotlib.pyplot as plt\na, = plt.plot([1, 2])\n"
                   "b, = plt.plot([1, 2], color='black', lw=1)\n"

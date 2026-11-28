@@ -46,6 +46,19 @@ const fills = {
   "[INTENDED_AUDIENCES]": need("TESTBENCH_AUDIENCES"),
 };
 
+// The math mode's own slot: where a person can run the program it hands them
+// for an SVG, a PDF or a sharper figure.  A box with a JupyterHub names it;
+// without one the sentence says what any Python needs, which is our four
+// packages, so the program runs as it stands either way.
+const jupyterhub = (env.TESTBENCH_JUPYTERHUB_URL ?? "").trim();
+if (jupyterhub && !/^https?:\/\/[^\s"<>\[\]]+$/.test(jupyterhub)) {
+  console.error(`testbench: TESTBENCH_JUPYTERHUB_URL is ${JSON.stringify(jupyterhub)}; use an http(s):// address, or leave it empty.`);
+  process.exit(1);
+}
+fills["[WHERE_THE_PROGRAM_RUNS]"] = jupyterhub
+  ? `in the JupyterHub at ${jupyterhub}`
+  : "anywhere Python has matplotlib, numpy, scipy and sympy";
+
 // A benchmark mode is the kit's base prompt plus its overlay.  The pricing
 // mode isn't a benchmark mode: its prompt is its own file alone.
 function prompt(mode, withBase = true) {

@@ -365,10 +365,29 @@ class _Capped:
 # the same two image tiles to the model as matplotlib's own 640 x 480.
 FIGURE_INCHES = (5.12, 3.2)
 FIGURE_DPI = 150.0
+FIGURE_PAD = 0.08     # inches kept around the cropped figure
+
+# The house style (Zoe's, 2026-11-28): defaults only, so whatever a program sets
+# itself still wins.  Okabe-Ito's colours, which stay apart for colour-blind
+# readers.  The crop to the drawn area is in _figures, not here, because it
+# can grow a figure as well as shrink it and the sides have to stay capped.
+STYLE = {
+    "axes.spines.top": False, "axes.spines.right": False,
+    "axes.grid": True, "grid.alpha": 0.3, "axes.axisbelow": True,
+    "lines.linewidth": 2.0, "legend.frameon": False,
+    "axes.titlesize": "large", "axes.titleweight": "semibold",
+    "axes3d.xaxis.panecolor": (0.97, 0.97, 0.98, 1.0),
+    "axes3d.yaxis.panecolor": (0.97, 0.97, 0.98, 1.0),
+    "axes3d.zaxis.panecolor": (0.97, 0.97, 0.98, 1.0),
+}
+STYLE_COLOURS = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9"]
 
 
 def _figures(plt):
-    """Every open figure as PNG, scaled down to fit FIGURE_PX_MAX."""
+    """Every open figure as PNG, cropped to what's drawn and scaled down so
+    the crop fits FIGURE_PX_MAX.  The crop can be larger than the canvas (a
+    legend placed outside it), so the scale comes from the crop, and a PNG
+    that still comes out over the cap is left out rather than sent."""
     import io
     out, dropped = [], 0
     for n in plt.get_fignums():
@@ -376,12 +395,22 @@ def _figures(plt):
             dropped += 1
             continue
         fig = plt.figure(n)
-        w, h = fig.get_size_inches()
-        dpi = min(FIGURE_DPI, FIGURE_PX_MAX / max(w, h, 0.01))
+        fig.canvas.draw()                      # the layout runs here
+        box = fig.get_tightbbox(fig.canvas.get_renderer())
+        w, h = box.width + 2 * FIGURE_PAD, box.height + 2 * FIGURE_PAD
+        cw, ch = fig.get_size_inches()
+        # Something drawn far off the axes (a stray label) makes the crop
+        # huge and the plot a speck in it: send the canvas as drawn instead.
+        crop = w <= 1.5 * cw and h <= 1.5 * ch
+        if not crop:
+            w, h = cw, ch
+        dpi = min(FIGURE_DPI, (FIGURE_PX_MAX - 2) / max(w, h, 0.01))
         bio = io.BytesIO()
-        fig.savefig(bio, format="png", dpi=dpi)
+        fig.savefig(bio, format="png", dpi=dpi, bbox_inches="tight" if crop else None,
+                    pad_inches=FIGURE_PAD)
         data = bio.getvalue()
-        if len(data) > FIGURE_BYTES_MAX:
+        sides = struct.unpack(">II", data[16:24]) if len(data) >= 24 else (0, 0)
+        if len(data) > FIGURE_BYTES_MAX or max(sides) > FIGURE_PX_MAX:
             dropped += 1
             continue
         out.append(base64.b64encode(data).decode("ascii"))
@@ -479,6 +508,9 @@ def _preload():
     matplotlib.use("Agg")
     matplotlib.rcParams["figure.figsize"] = FIGURE_INCHES
     matplotlib.rcParams["figure.autolayout"] = True    # labels inside a figure that small
+    from cycler import cycler
+    matplotlib.rcParams.update(STYLE)
+    matplotlib.rcParams["axes.prop_cycle"] = cycler(color=STYLE_COLOURS)
     for name in PRELOAD:
         importlib.import_module(name)
     tasks = len(os.listdir("/proc/self/task"))

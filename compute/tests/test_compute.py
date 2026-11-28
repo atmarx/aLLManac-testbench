@@ -327,9 +327,41 @@ def test_a_call_runs_with_or_without_an_intent(srv, args):
 
 @needs_landlock
 def test_a_default_figure_fills_the_chats_width(srv):
-    """The chat draws it at most 512 px wide; 768 x 480 fills that, sharp."""
+    """The chat draws it at most 512 px wide; a 768 x 480 canvas, cropped to
+    what's drawn, still fills that, sharp."""
     text, figs = run("import matplotlib.pyplot as plt\nplt.plot([1, 2]); plt.xlabel('x')\n"
                      "plt.gcf().canvas.draw(); r = plt.gcf().canvas.get_renderer()\n"
                      "print(plt.gca().xaxis.label.get_window_extent(r).y0 > 0)")
-    assert struct.unpack(">II", figs[0][16:24]) == (768, 480)
+    w, h = struct.unpack(">II", figs[0][16:24])
+    assert 700 <= w <= 768 and 420 <= h <= 480
     assert text.startswith("True")    # the axis label is inside the figure
+
+
+@needs_landlock
+def test_a_3d_figure_is_cropped_to_its_plot(srv):
+    """A 3D box sits in the middle of a wide canvas; the crop drops the margins."""
+    _, figs = run("import numpy as np, matplotlib.pyplot as plt\nx = np.linspace(-2, 2, 30)\n"
+                  "X, Y = np.meshgrid(x, x)\n"
+                  "plt.figure().add_subplot(projection='3d').plot_surface(X, Y, X**2 + Y**2)")
+    w, h = struct.unpack(">II", figs[0][16:24])
+    assert w < 0.7 * 768
+
+
+@needs_landlock
+@pytest.mark.parametrize("code", [
+    "plt.plot([1, 2]); plt.text(5000, 5000, 'far away')",               # the crop would be huge
+    "plt.figure(figsize=(12, 3)); plt.plot([1, 2], label='x')\n"
+    "plt.legend(loc='center left', bbox_to_anchor=(1.0, 0.5))",         # the crop is wider than the canvas
+])
+def test_a_crop_never_loses_the_figure_or_passes_the_cap(srv, code):
+    text, figs = run("import matplotlib.pyplot as plt\n" + code)
+    assert len(figs) == 1 and "left out" not in text
+    assert max(struct.unpack(">II", figs[0][16:24])) <= sandbox.FIGURE_PX_MAX
+
+
+@needs_landlock
+def test_the_house_style_is_a_default_the_program_can_override(srv):
+    text, _ = run("import matplotlib.pyplot as plt\na, = plt.plot([1, 2])\n"
+                  "b, = plt.plot([1, 2], color='black', lw=1)\n"
+                  "print(a.get_color(), a.get_linewidth(), b.get_color(), b.get_linewidth())")
+    assert text.splitlines()[0] == f"{sandbox.STYLE_COLOURS[0]} 2.0 black 1.0"

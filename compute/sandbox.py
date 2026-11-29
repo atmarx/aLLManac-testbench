@@ -383,6 +383,30 @@ STYLE = {
 STYLE_COLOURS = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9"]
 
 
+def mplstyle():
+    """The house style as a matplotlib style file, for JupyterHub's image, so
+    a program opened from the chat draws the figure the chat showed.  The
+    size and autolayout come with it; the crop and the resolution are this
+    server's own and stay here.  compute/house.mplstyle is this, written out,
+    and a test holds the two together."""
+    from matplotlib.colors import to_hex
+
+    def val(v):
+        if isinstance(v, bool):
+            return str(v)
+        if isinstance(v, tuple):
+            return to_hex(v, keep_alpha=True).lstrip("#")
+        return str(v)
+    lines = ["# GENERATED from STYLE in compute/sandbox.py (sandbox.mplstyle()): the",
+             "# chat's house style, for a hub that opens the chat's programs.",
+             f"figure.figsize: {FIGURE_INCHES[0]}, {FIGURE_INCHES[1]}",
+             "figure.autolayout: True"]
+    lines += [f"{k}: {val(v)}" for k, v in STYLE.items()]
+    cols = ", ".join(repr(c.lstrip("#")) for c in STYLE_COLOURS)
+    lines.append(f"axes.prop_cycle: cycler('color', [{cols}])")
+    return "\n".join(lines) + "\n"
+
+
 def _figures(plt):
     """Every open figure as PNG, cropped to what's drawn and scaled down so
     the crop fits FIGURE_PX_MAX.  The crop can be larger than the canvas (a

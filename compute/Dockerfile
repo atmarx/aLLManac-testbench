@@ -21,8 +21,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
  # pip has no use at run time, and a program could read it.
  && pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true
 
-COPY sandbox.py server.py ./
-RUN useradd -r -u 10001 svc
+COPY sandbox.py server.py store.py house.mplstyle ./
+RUN useradd -r -u 10001 svc \
+ # The script store's directory (store.py): a named volume takes this owner.
+ && mkdir -m 700 /data && chown 10001 /data
 USER 10001
 EXPOSE 8080
 CMD ["python", "server.py"]

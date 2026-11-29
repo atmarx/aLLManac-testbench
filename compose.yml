@@ -142,6 +142,9 @@ services:
       # Where the math mode says its program can be run for a file.  Empty:
       # "anywhere Python has matplotlib, numpy, scipy and sympy".
       TESTBENCH_JUPYTERHUB_URL: ${TESTBENCH_JUPYTERHUB_URL:-}
+      # on: the compute server is told who's asking, and keeps each program a
+      # week for that person to open in the hub (compute/store.py).
+      TESTBENCH_KEEP_PROGRAMS: ${TESTBENCH_KEEP_PROGRAMS:-off}
     volumes:
       # The module itself, read-only: render.js and the prompts.  A directory,
       # never a single file, so a `git pull` here reaches the container.
@@ -164,7 +167,7 @@ services:
         condition: service_healthy
         required: false
     # default: the gateway and the edge.  testbench-compute: the one network
-    # the compute service is on, so the chat is the only thing that reaches it.
+    # the compute service is on, so the chat is the only client that reaches it.
     networks: [default, testbench-compute]
     restart: unless-stopped
 
@@ -201,14 +204,21 @@ services:
   # input is code, so it is walled four ways (compute/README.md): seccomp and
   # Landlock in each worker, these container settings, and a network with no
   # way out.  It is on testbench-compute alone, which is internal, so it can
-  # reach nothing and only the chat can reach it.  No secrets, no identity, no
-  # port.  /health is 503 below Landlock ABI 6, and then nothing runs.
+  # reach nothing but the script store when that's on, and only the chat can
+  # reach it.  No port.  No secret or identity either, unless the box keeps
+  # programs for the hub (below).  /health is 503 below Landlock ABI 6, and
+  # then nothing runs.
   testbench-compute:
     profiles: ["testbench-compute"]
     build: ./testbench/compute
     init: true
     environment:
       COMPUTE_WORKERS: ${TESTBENCH_COMPUTE_WORKERS:-2}
+      # The script store, for the hub.  All three set, or it keeps nothing.
+      # The server takes these out of its environment before any worker exists.
+      COMPUTE_STORE_URL: http://testbench-scripts:8080
+      COMPUTE_STORE_SECRET: ${TESTBENCH_STORE_WRITE_SECRET:-}
+      COMPUTE_HUB_URL: ${TESTBENCH_JUPYTERHUB_URL:-}
     read_only: true
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
@@ -227,10 +237,44 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  # The script store (compute/store.py): each run_python program, kept a week
+  # for the person it ran for, so the hub can open it as a file.  Its own
+  # container, so the compute service keeps its one internal network.  This
+  # one is on that network, where the compute service writes with
+  # TESTBENCH_STORE_WRITE_SECRET, and on the default one, where the edge
+  # brings in the hub's service, which reads with TESTBENCH_STORE_READ_SECRET.
+  # Neither secret opens the other side, and either one unset refuses its
+  # side.  No port published; the edge's route to it is the box's.
+  testbench-scripts:
+    profiles: ["testbench-scripts"]
+    build: ./testbench/compute
+    command: ["python", "store.py"]
+    environment:
+      STORE_WRITE_SECRET: ${TESTBENCH_STORE_WRITE_SECRET:-}
+      STORE_READ_SECRET: ${TESTBENCH_STORE_READ_SECRET:-}
+      STORE_KEEP_DAYS: "7"
+    read_only: true
+    volumes:
+      - testbench-scripts:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${TESTBENCH_MEM_SCRIPTS:-128m}
+    pids_limit: 32
+    networks: [default, testbench-compute]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 5s
+    restart: unless-stopped
+
 networks:
-  # The chat and the compute service, and nothing else.  internal: no route
-  # off the host, so a program that got past the worker's seals still has
-  # nowhere to send anything.
+  # The chat, the compute service and, when it's on, the script store.
+  # internal: no route off the host, so a program that got past the worker's
+  # seals still has nowhere to send anything but the store's one write, which
+  # saves a program for a person and returns its id to the same run.  The
+  # store forwards nothing between its two networks.
   testbench-compute:
     internal: true
 
@@ -238,4 +282,5 @@ volumes:
   testbench-mongo-data:
   testbench-images:
   testbench-logs:
+  testbench-scripts:
   caddy-data:

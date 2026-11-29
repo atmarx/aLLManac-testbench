@@ -55,6 +55,15 @@ if (jupyterhub && !/^https?:\/\/[^\s"<>\[\]]+$/.test(jupyterhub)) {
   console.error(`testbench: TESTBENCH_JUPYTERHUB_URL is ${JSON.stringify(jupyterhub)}; use an http(s):// address, or leave it empty.`);
   process.exit(1);
 }
+// The hub can open the chat's own programs too (compute/store.py): with
+// TESTBENCH_KEEP_PROGRAMS on, the compute server is sent who's asking
+// (X-User-Email, below), saves each program for that person a week, and its
+// answer links to it in this hub.  So it needs the hub named.
+const keepPrograms = (env.TESTBENCH_KEEP_PROGRAMS ?? "off").trim().toLowerCase() === "on";
+if (keepPrograms && !jupyterhub) {
+  console.error("testbench: TESTBENCH_KEEP_PROGRAMS is on and TESTBENCH_JUPYTERHUB_URL is empty.  The links it makes open in that hub, so name it first.");
+  process.exit(1);
+}
 fills["[WHERE_THE_PROGRAM_RUNS]"] = jupyterhub
   ? `in the JupyterHub at ${jupyterhub}`
   : "anywhere Python has matplotlib, numpy, scipy and sympy";
@@ -167,8 +176,9 @@ const specs = modes.map((m, i) => `    - name: ${q(m.key)}
         maxContextTokens: ${m.context}
         promptPrefix: ${q(m.prefix)}`).join("\n");
 
-// The tool servers: compose network names, no secrets, no identity headers
-// (neither service has a use for them).  /mcp with no trailing slash: a slash
+// The tool servers: compose network names, no secrets, and no identity
+// headers, but for one: the compute server is told who's asking when it keeps
+// programs for the hub (TESTBENCH_KEEP_PROGRAMS), and only then.  /mcp with no trailing slash: a slash
 // gets a 307 the client won't follow.  allowedDomains gates declared servers
 // too, and lists each host a URL names; allowedAddresses lets LibreChat's
 // SSRF guard past a private address.
@@ -192,7 +202,7 @@ function mcpBlock() {
     // 60 s applies, which that leaves almost no room under.
     ...(computeOn ? [{ key: COMPUTE_SERVER, ...serverUrl("TESTBENCH_COMPUTE_URL", "http://testbench-compute:8080/mcp"),
       title: "Python", description: "Runs a short Python program in a sealed sandbox and returns its output and figures.",
-      timeout: 90000 }] : []),
+      timeout: 90000, identity: keepPrograms }] : []),
   ];
   return `
 mcpSettings:
@@ -204,7 +214,10 @@ ${servers.map((s) => `  ${s.key}:
     type: streamable-http
     url: ${q(s.url)}
     title: ${q(s.title)}
-    description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}
+    description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}${s.identity ? `
+    # Who's asking, for the program it saves: the chat fills it, never the model.
+    headers:
+      X-User-Email: "{{LIBRECHAT_USER_EMAIL}}"` : ""}
     # Never offered in the chat's menu: only a mode that pins it carries it.
     chatMenu: false`).join("\n")}
 `;

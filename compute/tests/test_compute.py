@@ -376,3 +376,213 @@ def test_the_house_style_is_a_default_the_program_can_override(srv):
                   "b, = plt.plot([1, 2], color='black', lw=1)\n"
                   "print(a.get_color(), a.get_linewidth(), b.get_color(), b.get_linewidth())")
     assert text.splitlines()[0] == f"{sandbox.STYLE_COLOURS[0]} 2.0 black 1.0"
+
+
+# ---------------------------------------------------------------- the script store
+import store  # noqa: E402
+
+W, R = "w" * 40, "r" * 40
+
+
+@pytest.fixture()
+def shop(tmp_path, monkeypatch):
+    """A script store on a free port, in its own directory."""
+    from http.server import ThreadingHTTPServer
+    monkeypatch.setattr(store, "DIR", str(tmp_path))
+    monkeypatch.setenv("STORE_WRITE_SECRET", W)
+    monkeypatch.setenv("STORE_READ_SECRET", R)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), store.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}", tmp_path
+    httpd.shutdown()
+
+
+def _http(method, url, body=None, **hdrs):
+    import urllib.error
+    import urllib.request
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
+def _put(url, secret=W, **body):
+    body = {"owner": "ada@example.edu", "code": "print(1)", "slug": "program", **body}
+    return _http("PUT", url + "/script", body, Authorization=f"Bearer {secret}")
+
+
+def _get(url, sid, owner="ada@example.edu", secret=R):
+    return _http("GET", f"{url}/script/{sid}", Authorization=f"Bearer {secret}",
+                 **({"X-Script-Owner": owner} if owner else {}))
+
+
+def test_the_store_gives_a_program_back_to_its_owner_only(shop):
+    url, _ = shop
+    code, got = _put(url, code="x = 1\nprint(x)")
+    assert code == 201 and len(got["id"]) == 22
+    sid = got["id"]
+    code, rec = _get(url, sid, owner="ADA@example.edu ")
+    assert code == 200 and rec["code"] == "x = 1\nprint(x)" and rec["slug"] == "program"
+    # A wrong owner, no owner, an unknown id and a malformed one look the same.
+    assert _get(url, sid, owner="eve@example.edu")[0] == 404
+    assert _get(url, sid, owner=None)[0] == 404
+    assert _get(url, "A" * 22)[0] == 404
+    assert _get(url, "../../etc/passwd")[0] == 404
+
+
+def test_each_secret_opens_only_its_own_side(shop):
+    url, _ = shop
+    assert _put(url, secret=R)[0] == 401          # the hub's secret can't write
+    sid = _put(url)[1]["id"]
+    assert _get(url, sid, secret=W)[0] == 401     # the compute server's can't read
+    assert _get(url, sid, secret="")[0] == 401
+
+
+def test_an_unset_or_short_secret_refuses_rather_than_opens(shop, monkeypatch):
+    url, _ = shop
+    monkeypatch.setenv("STORE_WRITE_SECRET", "short")
+    assert _put(url, secret="short")[0] == 401
+    monkeypatch.delenv("STORE_READ_SECRET")
+    assert _get(url, "A" * 22, secret="")[0] == 401
+
+
+@pytest.mark.parametrize("body", [
+    {"owner": "not-an-email"}, {"code": 7}, {"slug": "Has Spaces"}, {"code": "#" * 100_001}])
+def test_the_store_refuses_a_record_out_of_shape(shop, body):
+    url, _ = shop
+    assert _put(url, **body)[0] in (400, 413)
+
+
+def test_a_program_older_than_a_week_is_gone(shop, monkeypatch):
+    url, d = shop
+    sid = _put(url)[1]["id"]
+    p = d / f"{sid}.json"
+    rec = json.loads(p.read_text())
+    rec["created"] -= 8 * 86400
+    p.write_text(json.dumps(rec))
+    assert _get(url, sid)[0] == 404               # expired reads as unknown
+    old = rec["created"]
+    os.utime(p, (old, old))
+    store.sweep()
+    assert not p.exists()
+
+
+def test_the_store_keeps_under_its_byte_cap_by_dropping_the_oldest(shop, monkeypatch):
+    url, d = shop
+    first = _put(url, code="a" * 5000)[1]["id"]
+    os.utime(d / f"{first}.json", (1, 1e9))
+    second = _put(url, code="b" * 5000)[1]["id"]
+    monkeypatch.setattr(store, "BYTES_MAX", 6000)
+    store.sweep()
+    assert not (d / f"{first}.json").exists() and (d / f"{second}.json").exists()
+
+
+def test_the_store_files_are_the_owners_alone(shop):
+    url, d = shop
+    sid = _put(url)[1]["id"]
+    assert (d / f"{sid}.json").stat().st_mode & 0o077 == 0
+
+
+def test_the_store_logs_no_id_owner_or_code(shop, capsys):
+    url, _ = shop
+    sid = _put(url, code="secret_value = 42")[1]["id"]
+    _get(url, sid)
+    _get(url, sid, owner="eve@example.edu")
+    out = capsys.readouterr()
+    for needle in (sid, "ada@", "eve@", "secret_value"):
+        assert needle not in out.out + out.err
+
+
+# ---------------------------------------------------------------- the link in the answer
+def test_the_store_settings_leave_the_environment_before_any_worker(monkeypatch):
+    monkeypatch.setenv("COMPUTE_STORE_URL", "http://store:8080")
+    monkeypatch.setenv("COMPUTE_STORE_SECRET", W)
+    monkeypatch.setenv("COMPUTE_HUB_URL", "https://hub.example.edu/")
+    cfg = server.store_config()
+    assert cfg == {"url": "http://store:8080", "secret": W, "hub": "https://hub.example.edu"}
+    assert not any(k.startswith("COMPUTE_STORE") or k == "COMPUTE_HUB_URL" for k in os.environ)
+
+
+@pytest.mark.parametrize("env", [
+    {}, {"COMPUTE_STORE_URL": "http://s", "COMPUTE_HUB_URL": "https://h"},
+    {"COMPUTE_STORE_URL": "http://s", "COMPUTE_HUB_URL": "https://h", "COMPUTE_STORE_SECRET": "short"}])
+def test_without_all_three_store_settings_nothing_is_kept(monkeypatch, env):
+    for k in ("COMPUTE_STORE_URL", "COMPUTE_STORE_SECRET", "COMPUTE_HUB_URL"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert server.store_config() is None
+
+
+def test_the_slug_is_a_file_name_from_the_intent():
+    assert server.slug("Plotting the ball's path") == "plotting-the-balls-path"
+    assert server.slug("") == "program" and server.slug("!!!") == "program"
+    assert len(server.slug("word " * 30)) <= server.SLUG_MAX
+
+
+def _call(srv, monkeypatch, args, who):
+    from fastmcp import Client
+    import asyncio
+    monkeypatch.setattr(server, "headers", lambda: {"x-user-email": who} if who else {})
+
+    async def go():
+        async with Client(srv) as c:
+            return await c.call_tool("run_python", args, raise_on_error=False)
+    r = asyncio.run(go())
+    return "\n".join(b.text for b in r.content if getattr(b, "type", "") == "text")
+
+
+@needs_landlock
+def test_a_run_links_the_saved_program_for_the_person_the_chat_names(srv, shop, monkeypatch):
+    url, d = shop
+    monkeypatch.setattr(server, "STORE", {"url": url, "secret": W, "hub": "https://hub.example.edu"})
+    text = _call(srv, monkeypatch, {"intent": "Adding two numbers", "code": "print(2 + 2)"},
+                 "Ada@Example.edu")
+    assert "4" in text
+    sid = text.split("from-chat?id=")[1][:22]
+    assert "https://hub.example.edu/hub/user-redirect/from-chat?id=" in text
+    code, rec = _get(url, sid)
+    assert code == 200 and rec["code"] == "print(2 + 2)" and rec["slug"] == "adding-two-numbers"
+
+
+@needs_landlock
+def test_a_program_that_fails_still_gets_its_link(srv, shop, monkeypatch):
+    url, _ = shop
+    monkeypatch.setattr(server, "STORE", {"url": url, "secret": W, "hub": "https://hub.example.edu"})
+    monkeypatch.setattr(sandbox, "WALL_SECONDS", 2)
+    text = _call(srv, monkeypatch, {"code": "import time\ntime.sleep(30)"}, "ada@example.edu")
+    assert "stopped" in text and "from-chat?id=" in text
+
+
+@needs_landlock
+def test_no_link_without_a_person_or_with_the_store_down(srv, shop, monkeypatch):
+    url, _ = shop
+    monkeypatch.setattr(server, "STORE", {"url": url, "secret": W, "hub": "https://hub.example.edu"})
+    assert "from-chat" not in _call(srv, monkeypatch, {"code": "print(1)"}, None)
+    monkeypatch.setattr(server, "STORE", {"url": "http://127.0.0.1:9", "secret": W, "hub": "https://h"})
+    text = _call(srv, monkeypatch, {"code": "print(1)"}, "ada@example.edu")
+    assert "1" in text and "from-chat" not in text
+
+
+# ---------------------------------------------------------------- the hub's copy of the style
+def test_the_style_file_is_the_house_style_written_out():
+    assert (HERE / "house.mplstyle").read_text() == sandbox.mplstyle()
+
+
+def test_the_style_file_loads_as_the_house_style():
+    import matplotlib
+    import matplotlib.style
+    from matplotlib.colors import to_rgba
+    with matplotlib.rc_context():
+        matplotlib.style.use(str(HERE / "house.mplstyle"))
+        for k, v in sandbox.STYLE.items():
+            got = matplotlib.rcParams[k]
+            if isinstance(v, tuple):
+                assert all(abs(a - b) <= 1 / 255 for a, b in zip(to_rgba(got), v)), k
+            else:
+                assert got == v, k
+        assert matplotlib.rcParams["axes.prop_cycle"].by_key()["color"] == sandbox.STYLE_COLOURS
+        assert tuple(matplotlib.rcParams["figure.figsize"]) == sandbox.FIGURE_INCHES

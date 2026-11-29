@@ -5,6 +5,12 @@ it printed comes back as text, and each figure it left open as a PNG.  The
 packages are fixed (requirements.txt), there is no pip, no network, and
 nothing a call does outlives it.
 
+On a box that keeps programs for the hub (COMPUTE_STORE_URL, COMPUTE_HUB_URL
+and COMPUTE_STORE_SECRET all set), this process, never a worker, saves each
+program to the script store (store.py) for the person the chat names, and the
+answer carries a link that opens it in JupyterHub.  The secret is taken out of
+the environment before the fork server exists, so no worker inherits it.
+
 Order matters at start: this process makes itself non-dumpable, asks the
 kernel's Landlock ABI, and forks the fork server while it still has one
 thread.  Only then does it import fastmcp and listen.  A kernel without
@@ -12,15 +18,21 @@ Landlock (or below COMPUTE_LANDLOCK_MIN_ABI) reads red: /health answers 503
 and every call is refused, rather than a green container that can't run code.
 """
 
+import json
 import os
+import re
 import signal
 import sys
 import threading
+import urllib.request
 
 import sandbox
 
 FORKS = None
 LANDLOCK = 0
+STORE = None      # {"url", "secret", "hub"} on a box that keeps programs; set in start()
+SLUG_MAX = 40
+STORE_DAYS = 7    # the store's own STORE_KEEP_DAYS; the answer says it
 SLOTS = threading.BoundedSemaphore(int(os.environ.get("COMPUTE_WORKERS", "2")))
 BUSY_WAIT = 10.0
 
@@ -80,6 +92,52 @@ def execute(code: str):
     return answer
 
 
+def store_config():
+    """The script store's settings, taken out of the environment: None unless
+    all three are set.  Called before the fork server starts."""
+    url = os.environ.pop("COMPUTE_STORE_URL", "").strip().rstrip("/")
+    key = os.environ.pop("COMPUTE_STORE_SECRET", "").strip()
+    hub = os.environ.pop("COMPUTE_HUB_URL", "").strip().rstrip("/")
+    if not (url and key and hub):
+        return None
+    if len(key) < 32 or not re.match(r"^https?://", url) or not re.match(r"^https?://", hub):
+        sys.stderr.write("compute: the script store is set up wrong (a secret under 32 "
+                         "characters, or an address that isn't http(s)); keeping nothing\n")
+        return None
+    return {"url": url, "secret": key, "hub": hub}
+
+
+def slug(intent):
+    """A file name's worth of the intent: "Plotting the ball's path" ->
+    "plotting-the-balls-path"."""
+    s = re.sub(r"[^a-z0-9]+", "-", (intent or "").lower().replace("'", "")).strip("-")
+    return s[:SLUG_MAX].rstrip("-") or "program"
+
+
+def keep(code, intent, owner):
+    """Save the program for `owner`; the hub link, or None.  Never in the way
+    of the run: a store that's down or slow means no link, not no answer."""
+    if not STORE or not owner or len(code.encode("utf-8")) > sandbox.CODE_MAX:
+        return None
+    body = json.dumps({"owner": owner, "code": code, "slug": slug(intent)}).encode()
+    req = urllib.request.Request(STORE["url"] + "/script", data=body, method="PUT", headers={
+        "Authorization": "Bearer " + STORE["secret"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as r:
+            sid = json.load(r).get("id", "")
+    except Exception:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{22}", sid or ""):
+        return None
+    return f"{STORE['hub']}/hub/user-redirect/from-chat?id={sid}"
+
+
+def link_words(link):
+    return (f"[Saved for {STORE_DAYS} days.  This link opens the program in the person's "
+            f"JupyterHub as a file, without running it: {link}]")
+
+
+
 def words(answer):
     """The text block the reader's model gets."""
     parts = [answer["text"].rstrip("\n") or "(The program printed nothing.)"]
@@ -94,6 +152,20 @@ def words(answer):
         parts.append(f"[{answer['dropped']} more figure{'s' if answer['dropped'] != 1 else ''} "
                      f"left out: over {sandbox.FIGURES_MAX}, or too large.]")
     return "\n\n".join(parts)
+
+
+def owner_of(value):
+    """The person the chat says it's asking for (X-User-Email), or None.
+    Only the chat reaches this server (an internal network), so the header is
+    the chat's word; it is never taken from a tool argument."""
+    v = (value or "").strip().lower()
+    return v if re.fullmatch(r"[^@\s/]{1,200}@[^@\s/]{1,200}", v) else None
+
+
+def headers():
+    """The request's headers (a function, so a test can stand in for the chat)."""
+    from fastmcp.server.dependencies import get_http_headers
+    return get_http_headers()
 
 
 def build():
@@ -119,12 +191,15 @@ def build():
         code: Annotated[str, Field(description="The whole Python program to run.")],
     ) -> ToolResult:
         # intent is for the person watching: the chat shows it as the call's
-        # label in place of "Ran run_python".  It's never run or returned.
+        # label in place of "Ran run_python".  It's never run or returned; on
+        # a box that keeps programs it names the saved file.
+        link = keep(code, intent, owner_of(headers().get("x-user-email"))) if STORE else None
         try:
             answer = execute(code)
         except ValueError as e:
-            raise ToolError(str(e)) from None
-        content = [TextContent(type="text", text=words(answer))]
+            raise ToolError(str(e) + ("\n\n" + link_words(link) if link else "")) from None
+        text = words(answer) + ("\n\n" + link_words(link) if link else "")
+        content = [TextContent(type="text", text=text)]
         content += [ImageContent(type="image", mimeType="image/png",
                                  data=base64.b64encode(p).decode("ascii"))
                     for p in answer["figures"]]
@@ -149,14 +224,16 @@ def watch_forks(pid):
 
 
 def start():
-    global FORKS, LANDLOCK
+    global FORKS, LANDLOCK, STORE
     sandbox.nodump()
+    STORE = store_config()      # before the fork server: no worker inherits the secret
     LANDLOCK = sandbox.landlock_abi()
     if LANDLOCK >= sandbox.LANDLOCK_MIN:
         FORKS = sandbox.ForkServer.start()
         threading.Thread(target=watch_forks, args=(FORKS.pid,), daemon=True).start()
     sys.stderr.write(f"compute: Landlock ABI {LANDLOCK} (need {sandbox.LANDLOCK_MIN})"
-                     f"{'' if FORKS else '; no fork server, every call is refused'}\n")
+                     f"{'' if FORKS else '; no fork server, every call is refused'}"
+                     f"{'; keeping programs for the hub' if STORE else ''}\n")
     return build()
 
 

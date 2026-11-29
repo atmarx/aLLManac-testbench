@@ -136,6 +136,9 @@ services:
       TESTBENCH_COMPUTE_CONTEXT: ${TESTBENCH_COMPUTE_CONTEXT:-128000}
       TESTBENCH_COMPUTE_RESPONSES: ${TESTBENCH_COMPUTE_RESPONSES:-false}
       TESTBENCH_COMPUTE_URL: http://testbench-compute:8080/mcp
+      # Which benchmark modes carry run_python too (instant, thinking, pro).
+      # Empty: they stay as they were measured.
+      TESTBENCH_COMPUTE_MODES: ${TESTBENCH_COMPUTE_MODES:-}
       # Where the math mode says its program can be run for a file.  Empty:
       # "anywhere Python has matplotlib, numpy, scipy and sympy".
       TESTBENCH_JUPYTERHUB_URL: ${TESTBENCH_JUPYTERHUB_URL:-}

@@ -61,10 +61,20 @@ fills["[WHERE_THE_PROGRAM_RUNS]"] = jupyterhub
 
 // A benchmark mode is the kit's base prompt plus its overlay.  The pricing
 // mode isn't a benchmark mode: its prompt is its own file alone.
-function prompt(mode, withBase = true) {
+//
+// run_python's own sections (when to run a program, the tool, figures, what it
+// can't do, checking) are one file, prompts/run-python.txt, and [RUN_PYTHON]
+// is where a prompt takes them in.  The math mode's prompt has the marker
+// between its role and its style.  A benchmark mode a box has given the tool
+// (TESTBENCH_COMPUTE_MODES, below) gets prompts/with-python.txt after its own
+// overlay: a short lead-in, then the same sections.
+function prompt(mode, withBase = true, withPython = false) {
   const dir = path.join(__dirname, "prompts");
-  const own = fs.readFileSync(path.join(dir, `${mode}.txt`), "utf8");
-  let text = withBase ? fs.readFileSync(path.join(dir, "base.txt"), "utf8") + "\n\n" + own : own;
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const own = read(`${mode}.txt`);
+  let text = withBase ? read("base.txt") + "\n\n" + own : own;
+  if (withPython) text = text.replace(/\s+$/, "") + "\n\n" + read("with-python.txt");
+  if (text.includes("[RUN_PYTHON]")) text = text.split("[RUN_PYTHON]").join(read("run-python.txt").replace(/\s+$/, ""));
   for (const [k, v] of Object.entries(fills)) text = text.split(k).join(v);
   const left = text.match(/\[[A-Z_]+\]/g);
   if (left) {
@@ -93,6 +103,24 @@ const computeOn = (env.TESTBENCH_COMPUTE_MODEL ?? "").trim() !== "";
 const COMPUTE_SERVER = "python";
 const anyTools = pricingOn || computeOn;
 
+// The three benchmark modes can carry run_python too, on a box that asks for
+// it: TESTBENCH_COMPUTE_MODES names them (instant, thinking, pro).  Empty,
+// they stay bare and keep the token counts they were measured at.  A mode
+// named here sends the tool's schema and the run_python sections on every
+// turn, about 1,900 tokens more, and it is no longer the mode that was
+// measured: its rows in the ledger don't compare with the bench's.
+const BENCH = ["instant", "thinking", "pro"];
+const pythonModes = [...new Set((env.TESTBENCH_COMPUTE_MODES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
+const strangers = pythonModes.filter((k) => !BENCH.includes(k));
+if (strangers.length) {
+  console.error(`testbench: TESTBENCH_COMPUTE_MODES names ${strangers.join(", ")}; it takes any of ${BENCH.join(", ")}, with commas between.`);
+  process.exit(1);
+}
+if (pythonModes.length && !computeOn) {
+  console.error("testbench: TESTBENCH_COMPUTE_MODES is set and the math mode is off.  Set TESTBENCH_COMPUTE_MODEL and add testbench-compute to COMPOSE_PROFILES first: the modes share its service.");
+  process.exit(1);
+}
+
 const modes = [
   { key: "instant", label: "Instant", model: "gpt-6.2-sol", effort: "low", responses: false,
     description: "Quick answers for everyday questions." },
@@ -118,8 +146,10 @@ const modes = [
     console.error(`testbench: ${P}_CONTEXT must be a whole number of tokens, at least 4096.`);
     process.exit(1);
   }
+  const python = pythonModes.includes(m.key);
   return { ...m, model: need(`${P}_MODEL`, m.model), effort, context,
-           responses: flag(`${P}_RESPONSES`, m.responses), prefix: prompt(m.key, m.base !== false) };
+           mcp: python ? [COMPUTE_SERVER] : m.mcp,
+           responses: flag(`${P}_RESPONSES`, m.responses), prefix: prompt(m.key, m.base !== false, python) };
 });
 
 const endpoint = need("TESTBENCH_ENDPOINT_NAME", "Testbench");
@@ -175,7 +205,7 @@ ${servers.map((s) => `  ${s.key}:
     url: ${q(s.url)}
     title: ${q(s.title)}
     description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}
-    # Never offered in the chat's menu: only its own mode carries it.
+    # Never offered in the chat's menu: only a mode that pins it carries it.
     chatMenu: false`).join("\n")}
 `;
 }
@@ -307,4 +337,4 @@ if (lost.length) {
   for (const k of lost) console.error(`  ${k}`);
   process.exit(1);
 }
-console.log(`testbench: wrote ${out}: ${modes.map((m) => `${m.label}=${m.model}/${m.effort}`).join(", ")}`);
+console.log(`testbench: wrote ${out}: ${modes.map((m) => `${m.label}=${m.model}/${m.effort}${pythonModes.includes(m.key) ? "+python" : ""}`).join(", ")}`);

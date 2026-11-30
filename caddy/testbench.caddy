@@ -11,9 +11,17 @@
 # the platform's course hosts.  Likewise /api/admin/langfuse, which stores a
 # Langfuse connection that would receive every trace (compose.yml turns
 # tracing off as well).
+#
+# no_remote_images (the platform's Caddyfile) sends img-src 'self' data: blob:,
+# because LibreChat renders any remote image a model writes, and outside text
+# in a turn (a source's abstract, a page the model read) can make an answer
+# carry the conversation out in an image URL.  The cost report keeps its own,
+# stricter CSP: the browser enforces both headers.  almanac's egress-check
+# Layer 8 reads it back on TESTBENCH_HOST.
 {$TESTBENCH_HOST} {
     tls {$EDGE_TLS:internal}
     import upgrade_page
+    import no_remote_images
 
     @admin_config_write {
         path /api/admin/config* /api/admin/langfuse*

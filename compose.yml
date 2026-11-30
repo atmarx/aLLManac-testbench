@@ -145,6 +145,13 @@ services:
       # on: the compute server is told who's asking, and keeps each program a
       # week for that person to open in the hub (compute/store.py).
       TESTBENCH_KEEP_PROGRAMS: ${TESTBENCH_KEEP_PROGRAMS:-off}
+      # The search mode: a spec carrying the web service's two tools.  Unset
+      # model, no search mode (render.js).
+      TESTBENCH_SEARCH_MODEL: ${TESTBENCH_SEARCH_MODEL:-}
+      TESTBENCH_SEARCH_EFFORT: ${TESTBENCH_SEARCH_EFFORT:-medium}
+      TESTBENCH_SEARCH_CONTEXT: ${TESTBENCH_SEARCH_CONTEXT:-128000}
+      TESTBENCH_SEARCH_RESPONSES: ${TESTBENCH_SEARCH_RESPONSES:-false}
+      TESTBENCH_SEARCH_URL: http://testbench-web:8080/mcp
     volumes:
       # The module itself, read-only: render.js and the prompts.  A directory,
       # never a single file, so a `git pull` here reaches the container.
@@ -166,9 +173,13 @@ services:
       testbench-compute:
         condition: service_healthy
         required: false
-    # default: the gateway and the edge.  testbench-compute: the one network
-    # the compute service is on, so the chat is the only client that reaches it.
-    networks: [default, testbench-compute]
+      testbench-web:
+        condition: service_healthy
+        required: false
+    # default: the gateway and the edge.  testbench-compute and testbench-web:
+    # the networks the compute and web services are on, so the chat is the
+    # only client that reaches either.
+    networks: [default, testbench-compute, testbench-web]
     restart: unless-stopped
 
   # The pricing service (pricing/): the cost report's math as MCP tools, for
@@ -269,6 +280,93 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # The web service (web/): web_search and read_page, for the search mode.
+  # Its input is the open web, so it is walled like the compute service: on
+  # testbench-web alone, which is internal, so it has no route out of its own.
+  # It reaches two things: the search engine below, directly, and the open web
+  # only through testbench-web-egress, which tunnels to public addresses on 443
+  # and nothing else.  No port.  It is told who's asking (X-User-Email), only
+  # to keep one person's result ids from opening for another; it writes
+  # nothing to disk and logs no search, page or person.  One replica: the ids
+  # live in its memory.
+  testbench-web:
+    profiles: ["testbench-web"]
+    build: ./testbench/web
+    environment:
+      WEB_BACKEND: searxng
+      WEB_SEARXNG_URL: http://testbench-searxng:8080
+      WEB_PROXY: http://testbench-web-egress:3128
+      # Who a site can reach about this box's reads: it goes in the User-Agent.
+      WEB_CONTACT: ${TESTBENCH_WEB_CONTACT:-${SOURCES_CONTACT:-}}
+      WEB_RESULT_HOURS: ${TESTBENCH_WEB_RESULT_HOURS:-6}
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${TESTBENCH_MEM_WEB:-384m}
+    pids_limit: 64
+    networks: [testbench-web]
+    depends_on:
+      testbench-web-egress:
+        condition: service_started
+      testbench-searxng:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 10s
+    restart: unless-stopped
+
+  # read_page's one way out: a CONNECT proxy to any host whose every address is
+  # public, on 443 only (web/egress.py, the platform's sources proxy with no
+  # host list).  The private-address check lives here because this is what
+  # resolves the name and connects; the compose network's names resolve to
+  # private addresses, so they are refused too.  It logs each tunnel's host and
+  # size, never a path, a query or who asked.
+  testbench-web-egress:
+    profiles: ["testbench-web"]
+    build: ./testbench/web
+    command: ["python", "egress.py"]
+    environment:
+      EGRESS_ALLOW: "*"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${TESTBENCH_MEM_WEB_EGRESS:-128m}
+    pids_limit: 32
+    networks: [default, testbench-web]
+    restart: unless-stopped
+
+  # The search engine: a SearXNG that passes the search words on to the public
+  # engines from the box's address, with no name and no cookie.  Settings are
+  # web/searxng/settings.yml (a directory mount).  The image's entrypoint wants
+  # to write its config directory, so it's run straight from its server, as
+  # its own user, read-only.  Which engines answer depends on the box's address
+  # (the settings file says what home found).
+  testbench-searxng:
+    profiles: ["testbench-web"]
+    image: ${TESTBENCH_SEARXNG_IMAGE:-searxng/searxng:2026.3.23-2c1ce3bd3@sha256:7aa203b367ed02eaacd44a17794726d5a16b5c4904c87062ea6c6fa846df20e8}
+    # A random secret at every start, made in the container.  Nothing here
+    # keeps what it signs (no limiter, no image proxy, no browser), so no box
+    # needs one of its own; unset, SearXNG would run with an empty one.
+    entrypoint: ["sh", "-c", "SEARXNG_SECRET=$$(/usr/local/searxng/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))') exec /usr/local/searxng/.venv/bin/granian searx.webapp:app"]
+    user: "977:977"
+    environment:
+      GRANIAN_HOST: 0.0.0.0
+      GRANIAN_PORT: "8080"
+    volumes:
+      - ./testbench/web/searxng:/etc/searxng:ro
+    read_only: true
+    tmpfs: ["/var/cache/searxng", "/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${TESTBENCH_MEM_SEARXNG:-512m}
+    # default: out to the engines.  testbench-web: where the web service asks.
+    networks: [default, testbench-web]
+    restart: unless-stopped
+
 networks:
   # The chat, the compute service and, when it's on, the script store.
   # internal: no route off the host, so a program that got past the worker's
@@ -276,6 +374,11 @@ networks:
   # saves a program for a person and returns its id to the same run.  The
   # store forwards nothing between its two networks.
   testbench-compute:
+    internal: true
+  # The chat, the web service, its egress proxy and the search engine.  No
+  # route off the host from here: the proxy and the search engine have their
+  # own way out on the default network, and the web service has none.
+  testbench-web:
     internal: true
 
 volumes:

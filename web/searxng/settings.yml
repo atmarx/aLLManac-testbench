@@ -1,0 +1,49 @@
+# The testbench's search engine, for web/server.py's web_search and nothing
+# else.  Only the web service reaches it (the testbench-web network), so it
+# has no limiter, no public page and no image proxy.  It keeps no query log:
+# SearXNG logs a search only at debug, and this file leaves debug off.
+# The defaults fill in everything not named here (use_default_settings).
+#
+# Engines.  SearXNG reads each engine's page the way a browser would, so which
+# ones answer depends on the box's address: on a homelab address (2026-11-30)
+# Bing answered and DuckDuckGo, Brave, Startpage and Qwant asked for a CAPTCHA
+# or rate-limited.  A box keeps the ones that answer it; /health on the web
+# service says how many did on its last search.
+use_default_settings:
+  engines:
+    keep_only: [bing, mojeek, duckduckgo, brave, google, startpage, wikipedia]
+
+engines:
+  - name: bing
+    disabled: false
+  - name: mojeek
+    disabled: false
+  - name: google
+    disabled: false
+
+general:
+  debug: false
+  instance_name: "testbench search"
+  enable_metrics: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  favicon_resolver: ""
+  # json is how the web service reads it; html is the default page, kept so
+  # the defaults' checks pass.
+  formats: [html, json]
+
+server:
+  # secret_key comes from SEARXNG_SECRET (compose), never from this file.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: GET
+
+ui:
+  static_use_hash: true
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0

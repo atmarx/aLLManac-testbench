@@ -1,6 +1,6 @@
 # Testbench
 
-A second LibreChat that sits beside a staff portal's own chat and offers three modes: **Instant**, **Thinking** and **Pro**.  A box can switch on two more, each with tools of its own: **Cost calculator** and **Math & graphs**.  It exists to answer one question with real traffic: what does a ChatGPT-style experience cost, and how good is it, when we run it ourselves on API models behind our own gateway?
+A second LibreChat that sits beside a staff portal's own chat and offers three modes: **Instant**, **Thinking** and **Pro**.  A box can switch on three more, each with tools of its own: **Cost calculator**, **Math & graphs** and **Search**.  It exists to answer one question with real traffic: what does a ChatGPT-style experience cost, and how good is it, when we run it ourselves on API models behind our own gateway?
 
 It is a module, like Et Al: its own repository, checked out at `testbench/` beside the platform, pulled into a box by a compose `include:` behind the `testbench` profile, with its own public host.  It shares nothing with the box's chat but the network: its own Mongo, its own sign-in client, its own gateway key.
 
@@ -16,7 +16,7 @@ Every value in that table is a line in the box's `.env` (`env.snippet`), so a bo
 
 **The effort column is a wish unless the gateway pins it.**  LibreChat 0.8.8 sends a spec's `reasoning_effort` only for model names it takes for a reasoning model (`^o\d` or `gpt-5`), on Chat Completions and Responses alike, and drops it in silence for any other.  `gpt-6.2-*` is neither.  So a box gives each mode a gateway model name of its own that carries the effort (the Lounge's are `testbench-instant`, `testbench-thinking` and `testbench-pro`), and the `*_MODEL` lines name those.  The `*_EFFORT` lines change nothing on such a name.  They stay as the record of what each mode is meant to be.  Read `reasoning_tokens` in the gateway's spend rows to check.
 
-The picker shows those three, plus the two optional modes below when a box turns them on, and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no web search, no memory and no sharing, and the three modes have no tools unless a box gives them the math mode's (`TESTBENCH_COMPUTE_MODES`, below).  Temporary chats work as LibreChat's default allows.
+The picker shows those three, plus the two optional modes below when a box turns them on, and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no memory and no sharing.  LibreChat's own web search stays off; the open web comes only through the search mode's tools (below).  The three modes have no tools unless a box gives them the math mode's (`TESTBENCH_COMPUTE_MODES`, below).  Temporary chats work as LibreChat's default allows.
 
 ## The pricing mode
 
@@ -39,6 +39,15 @@ Optional, and off unless both switches are on: `testbench-compute` in `COMPOSE_P
 - **A file is the person's to make.**  Asked for an SVG, a PDF, a higher resolution or the code, the mode ends its answer with the whole program and the one `savefig` line that writes the file, and says where it runs: the JupyterHub named in `TESTBENCH_JUPYTERHUB_URL`, or, with that empty, anywhere Python has the four packages.  The server returns PNGs only.  An SVG can carry script and would be served from the chat's own address, and a program hidden in a PNG's metadata would travel unseen with whatever data was pasted into it.
 - **The benchmark modes can carry it too.**  `TESTBENCH_COMPUTE_MODES` takes any of `instant`, `thinking` and `pro`.  A mode named there pins the same server and gets the tool's prompt sections after its own overlay (`prompts/with-python.txt`, then `prompts/run-python.txt`, the file the math mode's prompt takes in as well).  It is off by default for the reason the pricing tools ride only their own mode: the schema and the sections are about 1,900 tokens on every turn, and a benchmark mode that carries them is no longer the mode that was measured.  Turn it on where the box is for use, and leave it off where the box is for comparison.  Not yet run on a box: `run_python` under the Responses API (Pro), and whether Instant at low effort writes programs that run.
 - **Memory:** `TESTBENCH_COMPUTE_WORKERS` (2) programs at once, each up to 2 GiB, in `TESTBENCH_COMPUTE_MEM` (5g).  Raise both together.
+
+## The search mode
+
+Optional, and off unless both switches are on: `testbench-web` in `COMPOSE_PROFILES` (the web service, its egress proxy and a SearXNG) and `TESTBENCH_SEARCH_MODEL` (the mode).  It adds **Search**, whose turns carry two tools from the web service (`web/`, its own README): `web_search`, which returns results with ids, and `read_page`, which reads a result by its id.  Its prompt is `prompts/search.txt` alone.
+
+- **`read_page` never takes an address,** only the id of a result this person's own search returned, so text in a turn can't send the conversation out in a URL it makes up.  A typed address is searched for first.
+- **The image wall comes first.**  Page text in a turn can get an answer to write an image address that carries the chat out, so the host must send `img-src 'self' data: blob:` (`import no_remote_images` in `caddy/testbench.caddy`, and in a box's own copy of it) before the mode is turned on.  The platform's `egress-check` reads it on `TESTBENCH_HOST`.
+- **Its network is its own.**  `testbench-web` is internal: the web service reaches the search engine directly and the open web only through the proxy, which opens public addresses on 443 and nothing else.  The chat is the only other member.
+- **The search words go to outside engines** from the box's address, with no name.  The server key is `web` (the tool line says "in web"), it is pinned to the mode, hidden from the menu, and told who's asking (`X-User-Email`), only so that one person's result ids don't open for another.
 
 ## The system prompt
 

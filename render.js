@@ -110,7 +110,16 @@ const PRICING_SERVER = "pricing";
 // its own compose profile (it needs Landlock ABI 6), so a box turns on both.
 const computeOn = (env.TESTBENCH_COMPUTE_MODEL ?? "").trim() !== "";
 const COMPUTE_SERVER = "python";
-const anyTools = pricingOn || computeOn;
+
+// The search mode, the same way: TESTBENCH_SEARCH_MODEL set, a mode whose
+// turns carry the web service's two tools, web_search and read_page.  Its
+// service has its own profile too (testbench-web: the service, its egress
+// proxy and the search engine), so a box turns on both.  The open web enters
+// a turn only in this mode, and the edge's image wall (no_remote_images in
+// caddy/testbench.caddy) must be on before it does.
+const searchOn = (env.TESTBENCH_SEARCH_MODEL ?? "").trim() !== "";
+const SEARCH_SERVER = "web";
+const anyTools = pricingOn || computeOn || searchOn;
 
 // The three benchmark modes can carry run_python too, on a box that asks for
 // it: TESTBENCH_COMPUTE_MODES names them (instant, thinking, pro).  Empty,
@@ -143,6 +152,9 @@ const modes = [
   ...(computeOn ? [{ key: "compute", label: "Math & graphs", model: "", effort: "high", responses: false,
     description: "Works a problem by writing and running Python, and draws the graphs.",
     base: false, mcp: [COMPUTE_SERVER] }] : []),
+  ...(searchOn ? [{ key: "search", label: "Search", model: "", effort: "medium", responses: false,
+    description: "Searches the open web, reads the pages, and says where each answer came from.",
+    base: false, mcp: [SEARCH_SERVER] }] : []),
 ].map((m) => {
   const P = `TESTBENCH_${m.key.toUpperCase()}`;
   const effort = need(`${P}_EFFORT`, m.effort);
@@ -203,6 +215,12 @@ function mcpBlock() {
     ...(computeOn ? [{ key: COMPUTE_SERVER, ...serverUrl("TESTBENCH_COMPUTE_URL", "http://testbench-compute:8080/mcp"),
       title: "Python", description: "Runs a short Python program in a sealed sandbox and returns its output and figures.",
       timeout: 90000, identity: keepPrograms }] : []),
+    // Always told who's asking: a result's id opens only for the person whose
+    // search returned it (web/server.py).  timeout: a page read through the
+    // proxy can take 15 s a hop, and a PDF 20 s more to read.
+    ...(searchOn ? [{ key: SEARCH_SERVER, ...serverUrl("TESTBENCH_SEARCH_URL", "http://testbench-web:8080/mcp"),
+      title: "Web", description: "Searches the open web and reads the pages its searches return.",
+      timeout: 90000, identity: true }] : []),
   ];
   return `
 mcpSettings:
@@ -215,7 +233,7 @@ ${servers.map((s) => `  ${s.key}:
     url: ${q(s.url)}
     title: ${q(s.title)}
     description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}${s.identity ? `
-    # Who's asking, for the program it saves: the chat fills it, never the model.
+    # Who's asking: the chat fills it, never the model.
     headers:
       X-User-Email: "{{LIBRECHAT_USER_EMAIL}}"` : ""}
     # Never offered in the chat's menu: only a mode that pins it carries it.

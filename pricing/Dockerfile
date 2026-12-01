@@ -6,7 +6,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # The math, its findings and the page (README.md says whose each is).
-COPY pricing.py findings.json report.html server.py ./
+COPY pricing.py findings.json search.json report.html server.py ./
 RUN useradd -r -u 10001 svc
 USER svc
 EXPOSE 8080

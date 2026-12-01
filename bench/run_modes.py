@@ -13,6 +13,7 @@ out), with the stack up:
     python3 -I testbench/bench/run_modes.py                       # Instant, Thinking, Pro; a fresh chat per question
     python3 -I testbench/bench/run_modes.py --modes pro --one-chat
     python3 -I testbench/bench/run_modes.py --questions my.jsonl  # one {"id", "prompt"} per line, or plain lines
+    python3 -I testbench/bench/run_modes.py --modes instant,search --questions testbench/bench/search.jsonl
 
 **Who asks.**  Each run makes one LibreChat user document in the testbench's
 Mongo, with an address on the reserved .invalid TLD, no password and no
@@ -24,19 +25,31 @@ exactly the rows with that end_user, apart from everyone else's.  At the end
 the user, its chats and its messages are deleted (--keep leaves them).  The
 spend rows stay: they are the result.
 
-**Which modes.**  Instant, Thinking and Pro only.  The pricing and math modes
-carry tool schemas and call tools, so their turns aren't comparable, and the
-run refuses them.
+**Which modes.**  Any the box offers but the cost calculator and Math &
+graphs, whose turns are about something else.  A mode that calls tools
+(Search, or a mode carrying run_python) makes several model calls in one
+turn: each call is a spend row, and a turn's rows are the ones that started
+between its question and the next one.  Turns run one at a time, so that
+window is exact.
+
+**Chats.**  A fresh chat per question by default; --one-chat asks a mode's
+questions in one chat.  A questions file can also group them: lines that
+share a "chat" are asked in order in one chat, which is how a follow-up's
+cost is measured (everything earlier in the chat, tool results included, is
+sent again with it).
 
 **What it writes.**  bench/results/<run>.jsonl, one line per turn: the mode,
-the question, the answer the person would see, and the turn's spend row
-(tokens, cached, reasoning, dollars).  bench/results/<run>.md is the same as a
-table, with what Edu would charge for the same messages.  Nothing in either
-is secret; results/ is ignored by git.
+the chat, the question, the answer the person would see, the tools it called
+(name and how many characters each returned), and its spend rows (tokens,
+cached, reasoning, dollars), each and summed.  bench/results/<run>.md is the
+same as tables, with what Edu would charge for the same messages.  Nothing in
+either is secret; results/ is ignored by git.  search_findings.py turns runs
+into the measured numbers the pricing server extrapolates from.
 """
 import argparse
 import json
 import pathlib
+import re
 import secrets
 import subprocess
 import sys
@@ -53,7 +66,8 @@ QUESTIONS = [
     "What time is it in Sydney?",
     "What time is it in Philadelphia?",
 ]
-MODES = ["instant", "thinking", "pro"]
+MODES = ["instant", "thinking", "pro"]          # the default run
+NOT_BENCHED = {"pricing", "compute"}             # the cost calculator and Math & graphs
 RENDERED = "/tmp/testbench/librechat.yaml"
 DOMAIN = "testbench.invalid"
 
@@ -175,13 +189,19 @@ def say(box: Box, **payload) -> dict:
 
 
 def reply(box: Box, convo: str, after: int, timeout: int) -> dict:
-    """The next assistant message in the chat: what the person sees, never the thinking."""
+    """The next assistant message in the chat: what the person sees, never the thinking, and
+    the tools it called (each one's name, and how many characters it sent and got back)."""
     q = ("JSON.stringify(db.messages.find({conversationId:%s,isCreatedByUser:false},"
          "{text:1,content:1,messageId:1,error:1,_id:0}).sort({createdAt:1}).toArray()"
          ".map(function(m){return {messageId:m.messageId, error:!!m.error, text:"
          "(m.content||[]).filter(function(c){return c.type==='text'})"
          ".map(function(c){return (c.text && c.text.value) || c.text || ''})"
-         ".join('\\n').trim() || m.text || ''};}))" % json.dumps(convo))
+         ".join('\\n').trim() || m.text || '', tools:"
+         "(m.content||[]).filter(function(c){return c.type==='tool_call' && c.tool_call})"
+         ".map(function(c){var t=c.tool_call, a=t.args; return {name:t.name, "
+         "args_chars:(typeof a==='string'?a:JSON.stringify(a||'')).length, "
+         "output_chars:String(t.output||'').length, "
+         "output_head:String(t.output||'').slice(0,90)};})};}))" % json.dumps(convo))
     deadline = time.time() + timeout
     while time.time() < deadline:
         msgs = json.loads(box.mongo_eval(q))
@@ -194,8 +214,8 @@ def reply(box: Box, convo: str, after: int, timeout: int) -> dict:
 # ---- the meter -----------------------------------------------------------------
 
 def rows(box: Box, email: str) -> list[dict]:
-    q = ("SELECT coalesce(json_agg(r ORDER BY r.start), '[]') FROM ("
-         "SELECT request_id, \"startTime\" AS start, model_group, model, prompt_tokens, "
+    q = ("SELECT coalesce(json_agg(r ORDER BY r.t), '[]') FROM ("
+         "SELECT request_id, extract(epoch FROM \"startTime\") AS t, model_group, model, prompt_tokens, "
          "completion_tokens, spend, metadata->'usage_object' AS usage "
          f"FROM \"LiteLLM_SpendLogs\" WHERE lower(end_user) = '{email.lower()}') r")
     return json.loads(box.sql(q).strip() or "[]")
@@ -213,32 +233,95 @@ def dig(d, *paths):
 
 def meter(row: dict) -> dict:
     u = row.get("usage") or {}
-    return {"request_id": row["request_id"], "model_group": row["model_group"],
+    return {"request_id": row["request_id"], "model_group": row["model_group"], "model": row.get("model"),
+            "t": float(row.get("t") or 0),
             "input": row["prompt_tokens"],
             "cached": dig(u, "prompt_tokens_details.cached_tokens", "input_tokens_details.cached_tokens"),
+            # Foundry bills a prompt-cache write on gpt-6.2 above the input rate
+            # (findings.json, cache_write); the gateway's spend includes it.
+            "cache_write": dig(u, "prompt_tokens_details.cache_write_tokens",
+                               "prompt_tokens_details.cache_creation_tokens"),
             "output": row["completion_tokens"],
             "reasoning": dig(u, "completion_tokens_details.reasoning_tokens",
                              "output_tokens_details.reasoning_tokens"),
             "usd": float(row["spend"] or 0)}
 
 
+SUMMED = ("input", "cached", "cache_write", "output", "reasoning", "usd")
+
+
+def total(calls: list[dict]) -> dict:
+    out = {k: sum(c[k] for c in calls) for k in SUMMED}
+    out["calls"] = len(calls)
+    # The first call is the turn's question with everything before it; the
+    # rest are the same again plus what the tools brought back.
+    out["first_call_input"] = calls[0]["input"] if calls else 0
+    out["models"] = sorted({c["model_group"] for c in calls})
+    return out
+
+
+def tool_counts(tools: list[dict]) -> dict:
+    # The chat stores an MCP tool as <tool>_mcp_<server>: the web service's
+    # two are search_mcp_web (web_search) and read_page_mcp_web.
+    def n(*names):
+        return sum(1 for t in tools if t["name"].split("_mcp_")[0] in names)
+    return {"tool_calls": len(tools), "searches": n("search", "web_search"), "pages": n("read_page"),
+            "tool_chars": sum(t["output_chars"] for t in tools)}
+
+
 # ---- the run ---------------------------------------------------------------------
 
-def questions(path: str | None) -> list[str]:
+def questions(path: str | None, one_chat: bool) -> list[dict]:
+    """[{chat, prompt}]: a chat is asked in order, in one conversation."""
     if not path:
-        return QUESTIONS
+        raw = [{"prompt": q} for q in QUESTIONS]
+    else:
+        raw = []
+        for line in pathlib.Path(path).read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                raw.append(json.loads(line) if line.startswith("{") else {"prompt": line})
     out = []
-    for line in pathlib.Path(path).read_text().splitlines():
-        line = line.strip()
-        if line:
-            out.append(json.loads(line)["prompt"] if line.startswith("{") else line)
+    for i, r in enumerate(raw):
+        chat = "all" if one_chat else str(r.get("chat") or r.get("id") or f"q{i + 1}")
+        out.append({"chat": chat, "id": str(r.get("id") or f"q{i + 1}"), "prompt": r["prompt"]})
     return out
+
+
+def remeter(box: Box, path: pathlib.Path) -> int:
+    lines = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    ids = [c["request_id"] for t in lines for c in t.get("calls", [])]
+    if not ids:
+        sys.exit(f"{path} has no metered calls")
+    q = ("SELECT coalesce(json_agg(r), '[]') FROM (SELECT request_id, extract(epoch FROM \"startTime\") AS t, "
+         "model_group, model, prompt_tokens, completion_tokens, spend, metadata->'usage_object' AS usage "
+         "FROM \"LiteLLM_SpendLogs\" WHERE request_id IN (" + ",".join(f"'{i}'" for i in ids if re.fullmatch(r"[A-Za-z0-9_.:=+/-]+", i)) + ")) r")
+    fresh = {r["request_id"]: meter(r) for r in json.loads(box.sql(q).strip() or "[]")}
+    for t in lines:
+        if "calls" in t:
+            t["calls"] = [fresh.get(c["request_id"], c) for c in t["calls"]]
+            t["spend"] = total(t["calls"])
+    path.write_text("".join(json.dumps(t) + "\n" for t in lines))
+    print(f"re-metered {len(fresh)} of {len(ids)} calls in {path}")
+    return 0
+
+
+def settle(box: Box, email: str, at_least: int, wait: int = 240) -> list[dict]:
+    """The gateway writes spend rows in batches: wait for at least one per turn, then until
+    two reads in a row agree."""
+    deadline, last = time.time() + wait, None
+    while True:
+        got = rows(box, email)
+        if (len(got) >= at_least and last == len(got)) or time.time() > deadline:
+            return got
+        last = len(got) if len(got) >= at_least else None
+        time.sleep(15)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--modes", default=",".join(MODES), help="comma-separated, from instant, thinking, pro")
-    ap.add_argument("--questions", help="a file of questions: plain lines, or {\"id\", \"prompt\"} per line")
+    ap.add_argument("--modes", default=",".join(MODES), help="comma-separated mode keys, e.g. instant,search")
+    ap.add_argument("--questions", help="a file of questions: plain lines, or {\"id\", \"prompt\", \"chat\"} per line")
     ap.add_argument("--one-chat", action="store_true",
                     help="ask a mode's questions in one chat, as one person would; default is a fresh chat each")
     ap.add_argument("--timeout", type=int, default=300, help="seconds to wait for each answer")
@@ -246,13 +329,18 @@ def main() -> int:
     ap.add_argument("--testbench", help="container name, if not found by its compose label")
     ap.add_argument("--testbench-mongo", help="container name, if not found by its compose label")
     ap.add_argument("--litellm-db", help="container name, if not found by its compose label")
+    ap.add_argument("--remeter", metavar="RUN.jsonl",
+                    help="read a finished run's spend rows again from the ledger, by request id, and rewrite it")
     a = ap.parse_args()
+    if a.remeter:
+        return remeter(Box(a), pathlib.Path(a.remeter))
 
     modes = [m.strip() for m in a.modes.split(",") if m.strip()]
-    bad = [m for m in modes if m not in MODES]
+    bad = [m for m in modes if m in NOT_BENCHED]
     if bad:
-        sys.exit(f"--modes takes only {', '.join(MODES)}; not {', '.join(bad)}")
-    asks = questions(a.questions)
+        sys.exit(f"the bench doesn't ask {', '.join(bad)}: the cost calculator's and Math & graphs' "
+                 "turns are about something else")
+    asks = questions(a.questions, a.one_chat)
 
     box = Box(a)
     cfg = specs(box)
@@ -273,12 +361,14 @@ def main() -> int:
             s = by_name[mode]
             print(f"  {s['label']}: {s['model']} at {s['effort']}"
                   f"{', Responses' if s['responses'] else ''}", flush=True)
-            convo = parent = None
-            for i, text in enumerate(asks):
-                if not a.one_chat:
-                    convo = parent = None
-                payload = dict(user=uid, endpoint=s["endpoint"], spec=mode, text=text,
-                               conversationId=convo, parentMessageId=parent)
+            chats: dict[str, dict] = {}
+            for ask in asks:
+                c = chats.setdefault(ask["chat"], {"convo": None, "parent": None, "n": 0, "dead": False})
+                if c["dead"]:
+                    continue
+                payload = dict(user=uid, endpoint=s["endpoint"], spec=mode, text=ask["prompt"],
+                               conversationId=c["convo"], parentMessageId=c["parent"])
+                t0 = time.time()
                 started = say(box, **payload)
                 tries = 0
                 while (started.get("status") == 500 and HANDOFF in (started.get("body") or "")
@@ -288,72 +378,83 @@ def main() -> int:
                     started = say(box, **payload)
                 body = started.get("body") or ""
                 if started.get("status") != 200 or "event: error" in body:
-                    sys.exit(f"the chat refused the turn ({mode}, question {i + 1}, status "
+                    sys.exit(f"the chat refused the turn ({mode}, {ask['id']}, status "
                              f"{started.get('status')}):\n  {body.strip()[:400]}")
-                convo = json.loads(body)["conversationId"]
-                got = reply(box, convo, i if a.one_chat else 0, a.timeout)
-                parent = got.get("messageId")
+                c["convo"] = json.loads(body)["conversationId"]
+                got = reply(box, c["convo"], c["n"], a.timeout)
+                c["parent"] = got.get("messageId")
+                tools = got.get("tools") or []
                 turns.append({"mode": mode, "label": s["label"], "model": s["model"], "effort": s["effort"],
-                              "q": i + 1, "question": text, "conversationId": convo,
+                              "id": ask["id"], "chat": ask["chat"], "turn_in_chat": c["n"] + 1,
+                              "question": ask["prompt"], "conversationId": c["convo"], "t0": t0,
                               "answer": got.get("text", ""), "error": got.get("error", False),
+                              "tools": tools, **tool_counts(tools),
                               **({"timed_out": got["timed_out"]} if got.get("timed_out") else {}),
                               **({"handoff_retries": tries} if tries else {})})
-                print(f"    {i + 1}. {text}  ->  {(got.get('text') or '(nothing)')[:90]!r}", flush=True)
-                if a.one_chat and not parent:
-                    break
+                c["n"] += 1
+                c["dead"] = not c["parent"]
+                tc = tool_counts(tools)
+                print(f"    {ask['id']} ({ask['chat']} #{c['n']}): {tc['searches']} searches, {tc['pages']} pages"
+                      f"  ->  {(got.get('text') or '(nothing)')[:80]!r}", flush=True)
 
-        # The gateway writes spend rows in batches; wait for one per turn.
         print("  waiting for the spend rows ...", flush=True)
-        deadline = time.time() + 180
-        got_rows = rows(box, email)
-        while len(got_rows) < len(turns) and time.time() < deadline:
-            time.sleep(10)
-            got_rows = rows(box, email)
+        got_rows = settle(box, email, len(turns))
     finally:
         if a.keep:
             print(f"  kept the user {uid} and its chats (--keep)")
         else:
             print(f"  deleted from the testbench's Mongo: {drop_user(box, uid)}")
 
-    # No tools and no titles, so a turn is one model call, in order.  If the
-    # counts disagree, the rows are written unpaired rather than guessed at.
-    paired = len(got_rows) == len(turns)
-    if paired:
-        for t, r in zip(turns, got_rows):
-            t["spend"] = meter(r)
+    # Turns run one at a time, and titles are off, so a row belongs to the last
+    # turn that started before it (a second's slack for the clocks).
+    calls = [meter(r) for r in got_rows]
+    stray = []
+    for c in calls:
+        owner = None
+        for t in turns:
+            if t["t0"] <= c["t"] + 1:
+                owner = t
+        (owner.setdefault("calls", []) if owner else stray).append(c)
+    for t in turns:
+        t["spend"] = total(t.get("calls", []))
     OUT.mkdir(exist_ok=True)
     with (OUT / f"{stamp}.jsonl").open("w") as f:
         for t in turns:
             f.write(json.dumps(t) + "\n")
-        if not paired:
-            for r in got_rows:
-                f.write(json.dumps({"unpaired_spend": meter(r)}) + "\n")
+        for c in stray:
+            f.write(json.dumps({"unpaired_spend": c}) + "\n")
 
+    silent = [t for t in turns if not t["spend"]["calls"]]
     md = [f"# Testbench modes, run {stamp}", "",
-          f"Asked as `{email}`; {'one chat per mode' if a.one_chat else 'a fresh chat per question'}.  "
-          "Costs are the gateway's spend rows.", ""]
-    if not paired:
-        md += [f"**{len(got_rows)} spend rows for {len(turns)} turns, so they aren't paired.**  "
-               "They're in the .jsonl as `unpaired_spend`.", ""]
-    md += ["| Mode | # | Question | Input | Cached | Output | Reasoning | Cost | Answer |",
-           "|---|---|---|---:|---:|---:|---:|---:|---|"]
+          f"Asked as `{email}`.  Costs are the gateway's spend rows; a turn's are the rows that started "
+          "between its question and the next.", ""]
+    if silent or stray:
+        md += [f"**{len(silent)} turns have no spend row and {len(stray)} rows have no turn.**  "
+               "The .jsonl has them.", ""]
+    md += ["| Mode | Id | Turn | Question | Calls | Searches | Pages | Tool chars | Input | Cached | Output | Reasoning | Cost | Answer |",
+           "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for t in turns:
-        sp = t.get("spend") or {}
+        sp = t["spend"]
         ans = (t["answer"] or "(nothing)").replace("\n", " ").replace("|", "\\|")
-        md.append(f"| {t['label']} | {t['q']} | {t['question']} | {sp.get('input', '')} | {sp.get('cached', '')} | "
-                  f"{sp.get('output', '')} | {sp.get('reasoning', '')} | "
-                  f"{'$%.6f' % sp['usd'] if sp else ''} | {ans[:160]} |")
-    md += ["", "| Mode | Turns | Cost | Per turn | Edu for the same |", "|---|---:|---:|---:|---:|"]
+        md.append(f"| {t['label']} | {t['id']} | {t['turn_in_chat']} | {t['question'][:60]} | {sp['calls']} | "
+                  f"{t['searches']} | {t['pages']} | {t['tool_chars']:,} | {sp['input']:,} | {sp['cached']:,} | "
+                  f"{sp['output']:,} | {sp['reasoning']:,} | ${sp['usd']:.5f} | {ans[:120]} |")
+    md += ["", "| Mode | Turns | Calls | Input | Output | Cost | Per turn | Edu for the same |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    summary = []
     for mode in modes:
         ts = [t for t in turns if t["mode"] == mode]
-        cost = sum((t.get("spend") or {}).get("usd", 0) for t in ts)
+        sm = {k: sum(t["spend"][k] for t in ts) for k in (*SUMMED, "calls")}
         e = edu.get(mode)
-        md.append(f"| {by_name[mode]['label']} | {len(ts)} | ${cost:.4f} | ${cost / max(len(ts), 1):.6f} | "
-                  f"{'$%.2f' % (e * len(ts)) if e is not None else 'n/a'} |")
+        line = (f"| {by_name[mode]['label']} | {len(ts)} | {sm['calls']} | {sm['input']:,} | {sm['output']:,} | "
+                f"${sm['usd']:.4f} | ${sm['usd'] / max(len(ts), 1):.5f} | "
+                f"{'$%.2f' % (e * len(ts)) if e is not None else 'n/a'} |")
+        md.append(line)
+        summary.append(line)
     (OUT / f"{stamp}.md").write_text("\n".join(md) + "\n")
     print("\n" + "\n".join(md[-(len(modes) + 2):]))
     print(f"\n  -> {OUT / (stamp + '.md')}")
-    return 0 if paired else 1
+    return 0 if not (silent or stray) else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1026 @@
+{
+ "as_of": "2026-11-30",
+ "runs": [
+  "20261130T203729"
+ ],
+ "where": "the homelab Lounge's testbench, gpt-6.2-sol on Foundry; its SearXNG got answers from Bing alone (DuckDuckGo and Startpage asked for a CAPTCHA, Brave rate-limited)",
+ "what": "Turns asked through the testbench's chat by bench/run_modes.py, metered by the gateway's spend rows.  A follow-up is a later question in the same chat.",
+ "modes": {
+  "instant": {
+   "label": "Instant",
+   "model_group": "testbench-instant",
+   "effort": "low",
+   "opening": {
+    "turns": 6,
+    "calls": {
+     "mean": 1.1666666666666667,
+     "p50": 1.0,
+     "p90": 1.5,
+     "max": 2
+    },
+    "searches": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "pages": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "tool_chars": {
+     "mean": 4.0,
+     "p50": 0.0,
+     "p90": 12.0,
+     "max": 24
+    },
+    "input": {
+     "mean": 3402.1666666666665,
+     "p50": 2905.0,
+     "p90": 4401.0,
+     "max": 5893
+    },
+    "cached": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "cache_write": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "output": {
+     "mean": 195.66666666666666,
+     "p50": 189.0,
+     "p90": 354.5,
+     "max": 357
+    },
+    "reasoning": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "usd": {
+     "mean": 0.008761,
+     "p50": 0.008982,
+     "p90": 0.011056,
+     "max": 0.012735999999999999
+    },
+    "new_input": {
+     "mean": 2919.0,
+     "p50": 2905.0,
+     "p90": 2951.5,
+     "max": 2994
+    },
+    "resent": {
+     "mean": 483.1666666666667,
+     "p50": 0.0,
+     "p90": 1449.5,
+     "max": 2899
+    },
+    "first_input": {
+     "mean": 2903.1666666666665,
+     "p50": 2902.0,
+     "p90": 2908.0,
+     "max": 2909
+    }
+   },
+   "followup": {
+    "turns": 3,
+    "calls": {
+     "mean": 1.0,
+     "p50": 1.0,
+     "p90": 1.0,
+     "max": 1
+    },
+    "searches": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "pages": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "tool_chars": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "input": {
+     "mean": 3156.3333333333335,
+     "p50": 3204.0,
+     "p90": 3264.0,
+     "max": 3279
+    },
+    "cached": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "cache_write": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "output": {
+     "mean": 227.33333333333334,
+     "p50": 242.0,
+     "p90": 297.2,
+     "max": 311
+    },
+    "reasoning": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "usd": {
+     "mean": 0.008586,
+     "p50": 0.008978,
+     "p90": 0.00941,
+     "max": 0.009518
+    },
+    "new_input": {
+     "mean": 3156.3333333333335,
+     "p50": 3204.0,
+     "p90": 3264.0,
+     "max": 3279
+    },
+    "resent": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "first_input": {
+     "mean": 3156.3333333333335,
+     "p50": 3204.0,
+     "p90": 3264.0,
+     "max": 3279
+    }
+   }
+  },
+  "thinking": {
+   "label": "Thinking",
+   "model_group": "testbench-thinking",
+   "effort": "high",
+   "opening": {
+    "turns": 6,
+    "calls": {
+     "mean": 1.1666666666666667,
+     "p50": 1.0,
+     "p90": 1.5,
+     "max": 2
+    },
+    "searches": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "pages": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "tool_chars": {
+     "mean": 8.5,
+     "p50": 0.0,
+     "p90": 25.5,
+     "max": 51
+    },
+    "input": {
+     "mean": 3402.8333333333335,
+     "p50": 2903.0,
+     "p90": 4407.0,
+     "max": 5907
+    },
+    "cached": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "cache_write": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "output": {
+     "mean": 528.8333333333334,
+     "p50": 465.5,
+     "p90": 1065.5,
+     "max": 1320
+    },
+    "reasoning": {
+     "mean": 326.8333333333333,
+     "p50": 238.5,
+     "p90": 742.0,
+     "max": 1034
+    },
+    "usd": {
+     "mean": 0.012093999999999999,
+     "p50": 0.013463,
+     "p90": 0.016458,
+     "max": 0.018996
+    },
+    "new_input": {
+     "mean": 2920.0,
+     "p50": 2903.0,
+     "p90": 2958.5,
+     "max": 3010
+    },
+    "resent": {
+     "mean": 482.8333333333333,
+     "p50": 0.0,
+     "p90": 1448.5,
+     "max": 2897
+    },
+    "first_input": {
+     "mean": 2901.1666666666665,
+     "p50": 2900.0,
+     "p90": 2906.0,
+     "max": 2907
+    }
+   },
+   "followup": {
+    "turns": 3,
+    "calls": {
+     "mean": 1.0,
+     "p50": 1.0,
+     "p90": 1.0,
+     "max": 1
+    },
+    "searches": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "pages": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "tool_chars": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "input": {
+     "mean": 3163.6666666666665,
+     "p50": 3203.0,
+     "p90": 3267.8,
+     "max": 3284
+    },
+    "cached": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "cache_write": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "output": {
+     "mean": 314.0,
+     "p50": 237.0,
+     "p90": 507.40000000000003,
+     "max": 575
+    },
+    "reasoning": {
+     "mean": 87.33333333333333,
+     "p50": 0.0,
+     "p90": 209.60000000000002,
+     "max": 262
+    },
+    "usd": {
+     "mean": 0.009467333333333333,
+     "p50": 0.008938,
+     "p90": 0.0115124,
+     "max": 0.012156
+    },
+    "new_input": {
+     "mean": 3163.6666666666665,
+     "p50": 3203.0,
+     "p90": 3267.8,
+     "max": 3284
+    },
+    "resent": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "first_input": {
+     "mean": 3163.6666666666665,
+     "p50": 3203.0,
+     "p90": 3267.8,
+     "max": 3284
+    }
+   }
+  },
+  "search": {
+   "label": "Search",
+   "model_group": "testbench-search",
+   "effort": "medium",
+   "opening": {
+    "turns": 6,
+    "calls": {
+     "mean": 6.5,
+     "p50": 6.5,
+     "p90": 10.0,
+     "max": 11
+    },
+    "searches": {
+     "mean": 10.666666666666666,
+     "p50": 8.0,
+     "p90": 21.5,
+     "max": 29
+    },
+    "pages": {
+     "mean": 1.6666666666666667,
+     "p50": 1.0,
+     "p90": 4.0,
+     "max": 6
+    },
+    "tool_chars": {
+     "mean": 30076.166666666668,
+     "p50": 24608.0,
+     "p90": 60271.0,
+     "max": 86206
+    },
+    "input": {
+     "mean": 41377.833333333336,
+     "p50": 33695.5,
+     "p90": 83552.0,
+     "max": 124276
+    },
+    "cached": {
+     "mean": 26956.833333333332,
+     "p50": 18203.5,
+     "p90": 60557.0,
+     "max": 94110
+    },
+    "cache_write": {
+     "mean": 8815.666666666666,
+     "p50": 7187.0,
+     "p90": 17583.5,
+     "max": 21807
+    },
+    "output": {
+     "mean": 685.8333333333334,
+     "p50": 587.0,
+     "p90": 1313.5,
+     "max": 1629
+    },
+    "reasoning": {
+     "mean": 35.166666666666664,
+     "p50": 27.5,
+     "p90": 78.0,
+     "max": 81
+    },
+    "usd": {
+     "mean": 0.042803850000000004,
+     "p50": 0.0410484,
+     "p90": 0.0751919,
+     "max": 0.09693650000000001
+    },
+    "new_input": {
+     "mean": 9609.833333333334,
+     "p50": 7907.0,
+     "p90": 18303.5,
+     "max": 22527
+    },
+    "resent": {
+     "mean": 31768.0,
+     "p50": 23103.0,
+     "p90": 67934.0,
+     "max": 101749
+    },
+    "first_input": {
+     "mean": 1159.1666666666667,
+     "p50": 1158.0,
+     "p90": 1164.0,
+     "max": 1165
+    }
+   },
+   "followup": {
+    "turns": 3,
+    "calls": {
+     "mean": 1.3333333333333333,
+     "p50": 1.0,
+     "p90": 1.8,
+     "max": 2
+    },
+    "searches": {
+     "mean": 0.6666666666666666,
+     "p50": 0.0,
+     "p90": 1.6,
+     "max": 2
+    },
+    "pages": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p90": 0.0,
+     "max": 0
+    },
+    "tool_chars": {
+     "mean": 1415.0,
+     "p50": 0.0,
+     "p90": 3396.0,
+     "max": 4245
+    },
+    "input": {
+     "mean": 12833.666666666666,
+     "p50": 14264.0,
+     "p90": 15145.6,
+     "max": 15366
+    },
+    "cached": {
+     "mean": 2127.6666666666665,
+     "p50": 0.0,
+     "p90": 5106.400000000001,
+     "max": 6383
+    },
+    "cache_write": {
+     "mean": 9746.0,
+     "p50": 8151.0,
+     "p90": 12465.400000000001,
+     "max": 13544
+    },
+    "output": {
+     "mean": 233.33333333333334,
+     "p50": 204.0,
+     "p90": 278.4,
+     "max": 297
+    },
+    "reasoning": {
+     "mean": 27.333333333333332,
+     "p50": 21.0,
+     "p90": 53.0,
+     "max": 61
+    },
+    "usd": {
+     "mean": 0.0288311,
+     "p50": 0.0243658,
+     "p90": 0.03548916,
+     "max": 0.03827
+    },
+    "new_input": {
+     "mean": 10466.0,
+     "p50": 8871.0,
+     "p90": 13185.400000000001,
+     "max": 14264
+    },
+    "resent": {
+     "mean": 2367.6666666666665,
+     "p50": 0.0,
+     "p90": 5682.400000000001,
+     "max": 7103
+    },
+    "first_input": {
+     "mean": 10079.333333333334,
+     "p50": 8871.0,
+     "p90": 13185.400000000001,
+     "max": 14264
+    }
+   }
+  }
+ },
+ "by_question": [
+  {
+   "mode": "instant",
+   "id": "weather-1",
+   "turn_in_chat": 1,
+   "question": "What's the weather forecast for Philadelphia this weekend?",
+   "input": 2901,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 67,
+   "reasoning": 0,
+   "usd": 0.006472,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2901,
+   "new_input": 2901,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "weather-2",
+   "turn_in_chat": 2,
+   "question": "Will it be warm enough for an outdoor lunch on Saturday?",
+   "input": 2986,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 129,
+   "reasoning": 0,
+   "usd": 0.007262,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2986,
+   "new_input": 2986,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "release-1",
+   "turn_in_chat": 1,
+   "question": "What's new in the latest Python release?",
+   "input": 2900,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 283,
+   "reasoning": 0,
+   "usd": 0.008629999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2900,
+   "new_input": 2900,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "release-2",
+   "turn_in_chat": 2,
+   "question": "Which of those changes matter for a team that mostly writes data analysis scripts?",
+   "input": 3204,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 311,
+   "reasoning": 0,
+   "usd": 0.009518,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 3204,
+   "new_input": 3204,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "policy-1",
+   "turn_in_chat": 1,
+   "question": "What does the NIH Data Management and Sharing policy require a plan to include?",
+   "input": 2907,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 352,
+   "reasoning": 0,
+   "usd": 0.009334,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2907,
+   "new_input": 2907,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "policy-2",
+   "turn_in_chat": 2,
+   "question": "Turn that into a short checklist I can send to a faculty member.",
+   "input": 3279,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 242,
+   "reasoning": 0,
+   "usd": 0.008978,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 3279,
+   "new_input": 3279,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "compare-1",
+   "turn_in_chat": 1,
+   "question": "Compare the current education pricing for Zoom and Microsoft Teams.",
+   "input": 2903,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 357,
+   "reasoning": 0,
+   "usd": 0.009375999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2903,
+   "new_input": 2903,
+   "resent": 0
+  },
+  {
+   "mode": "instant",
+   "id": "time-1",
+   "turn_in_chat": 1,
+   "question": "What time is it in Sydney?",
+   "input": 5893,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 95,
+   "reasoning": 0,
+   "usd": 0.012735999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 24,
+   "calls": 2,
+   "first_input": 2899,
+   "new_input": 2994,
+   "resent": 2899
+  },
+  {
+   "mode": "instant",
+   "id": "rewrite-1",
+   "turn_in_chat": 1,
+   "question": "Rewrite this to sound friendlier: Your request has been denied due to missing documentation.",
+   "input": 2909,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 20,
+   "reasoning": 0,
+   "usd": 0.006017999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2909,
+   "new_input": 2909,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "weather-1",
+   "turn_in_chat": 1,
+   "question": "What's the weather forecast for Philadelphia this weekend?",
+   "input": 2899,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 87,
+   "reasoning": 0,
+   "usd": 0.006667999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2899,
+   "new_input": 2899,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "weather-2",
+   "turn_in_chat": 2,
+   "question": "Will it be warm enough for an outdoor lunch on Saturday?",
+   "input": 3004,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 130,
+   "reasoning": 0,
+   "usd": 0.007307999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 3004,
+   "new_input": 3004,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "release-1",
+   "turn_in_chat": 1,
+   "question": "What's new in the latest Python release?",
+   "input": 2898,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 1320,
+   "reasoning": 1034,
+   "usd": 0.018996,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2898,
+   "new_input": 2898,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "release-2",
+   "turn_in_chat": 2,
+   "question": "Which of those changes matter for a team that mostly writes data analysis scripts?",
+   "input": 3203,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 575,
+   "reasoning": 262,
+   "usd": 0.012156,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 3203,
+   "new_input": 3203,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "policy-1",
+   "turn_in_chat": 1,
+   "question": "What does the NIH Data Management and Sharing policy require a plan to include?",
+   "input": 2905,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 811,
+   "reasoning": 450,
+   "usd": 0.01392,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2905,
+   "new_input": 2905,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "policy-2",
+   "turn_in_chat": 2,
+   "question": "Turn that into a short checklist I can send to a faculty member.",
+   "input": 3284,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 237,
+   "reasoning": 0,
+   "usd": 0.008938,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 3284,
+   "new_input": 3284,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "compare-1",
+   "turn_in_chat": 1,
+   "question": "Compare the current education pricing for Zoom and Microsoft Teams.",
+   "input": 2901,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 784,
+   "reasoning": 439,
+   "usd": 0.013642,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2901,
+   "new_input": 2901,
+   "resent": 0
+  },
+  {
+   "mode": "thinking",
+   "id": "time-1",
+   "turn_in_chat": 1,
+   "question": "What time is it in Sydney?",
+   "input": 5907,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 147,
+   "reasoning": 38,
+   "usd": 0.013284,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 51,
+   "calls": 2,
+   "first_input": 2897,
+   "new_input": 3010,
+   "resent": 2897
+  },
+  {
+   "mode": "thinking",
+   "id": "rewrite-1",
+   "turn_in_chat": 1,
+   "question": "Rewrite this to sound friendlier: Your request has been denied due to missing documentation.",
+   "input": 2907,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 24,
+   "reasoning": 0,
+   "usd": 0.006053999999999999,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 2907,
+   "new_input": 2907,
+   "resent": 0
+  },
+  {
+   "mode": "search",
+   "id": "weather-1",
+   "turn_in_chat": 1,
+   "question": "What's the weather forecast for Philadelphia this weekend?",
+   "input": 28636,
+   "cached": 16774,
+   "cache_write": 6385,
+   "output": 518,
+   "reasoning": 20,
+   "usd": 0.0337739,
+   "searches": 9,
+   "pages": 1,
+   "tool_chars": 22077,
+   "calls": 7,
+   "first_input": 1157,
+   "new_input": 7105,
+   "resent": 21531
+  },
+  {
+   "mode": "search",
+   "id": "weather-2",
+   "turn_in_chat": 2,
+   "question": "Will it be warm enough for an outdoor lunch on Saturday?",
+   "input": 15366,
+   "cached": 6383,
+   "cache_write": 7543,
+   "output": 199,
+   "reasoning": 21,
+   "usd": 0.0243658,
+   "searches": 2,
+   "pages": 0,
+   "tool_chars": 4245,
+   "calls": 2,
+   "first_input": 7103,
+   "new_input": 8263,
+   "resent": 7103
+  },
+  {
+   "mode": "search",
+   "id": "release-1",
+   "turn_in_chat": 1,
+   "question": "What's new in the latest Python release?",
+   "input": 38755,
+   "cached": 19633,
+   "cache_write": 13360,
+   "output": 656,
+   "reasoning": 35,
+   "usd": 0.0534473,
+   "searches": 7,
+   "pages": 2,
+   "tool_chars": 34336,
+   "calls": 6,
+   "first_input": 1156,
+   "new_input": 14080,
+   "resent": 24675
+  },
+  {
+   "mode": "search",
+   "id": "release-2",
+   "turn_in_chat": 2,
+   "question": "Which of those changes matter for a team that mostly writes data analysis scripts?",
+   "input": 14264,
+   "cached": 0,
+   "cache_write": 13544,
+   "output": 297,
+   "reasoning": 61,
+   "usd": 0.03827,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 14264,
+   "new_input": 14264,
+   "resent": 0
+  },
+  {
+   "mode": "search",
+   "id": "policy-1",
+   "turn_in_chat": 1,
+   "question": "What does the NIH Data Management and Sharing policy require a plan to include?",
+   "input": 42828,
+   "cached": 27004,
+   "cache_write": 7989,
+   "output": 998,
+   "reasoning": 81,
+   "usd": 0.0483229,
+   "searches": 14,
+   "pages": 0,
+   "tool_chars": 27139,
+   "calls": 9,
+   "first_input": 1163,
+   "new_input": 8709,
+   "resent": 34119
+  },
+  {
+   "mode": "search",
+   "id": "policy-2",
+   "turn_in_chat": 2,
+   "question": "Turn that into a short checklist I can send to a faculty member.",
+   "input": 8871,
+   "cached": 0,
+   "cache_write": 8151,
+   "output": 204,
+   "reasoning": 0,
+   "usd": 0.0238575,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 8871,
+   "new_input": 8871,
+   "resent": 0
+  },
+  {
+   "mode": "search",
+   "id": "compare-1",
+   "turn_in_chat": 1,
+   "question": "Compare the current education pricing for Zoom and Microsoft Teams.",
+   "input": 124276,
+   "cached": 94110,
+   "cache_write": 21807,
+   "output": 1629,
+   "reasoning": 75,
+   "usd": 0.09693650000000001,
+   "searches": 29,
+   "pages": 6,
+   "tool_chars": 86206,
+   "calls": 11,
+   "first_input": 1159,
+   "new_input": 22527,
+   "resent": 101749
+  },
+  {
+   "mode": "search",
+   "id": "time-1",
+   "turn_in_chat": 1,
+   "question": "What time is it in Sydney?",
+   "input": 12607,
+   "cached": 4220,
+   "cache_write": 3353,
+   "output": 294,
+   "reasoning": 0,
+   "usd": 0.0218125,
+   "searches": 5,
+   "pages": 1,
+   "tool_chars": 10699,
+   "calls": 5,
+   "first_input": 1155,
+   "new_input": 4073,
+   "resent": 8534
+  },
+  {
+   "mode": "search",
+   "id": "rewrite-1",
+   "turn_in_chat": 1,
+   "question": "Rewrite this to sound friendlier: Your request has been denied due to missing documentation.",
+   "input": 1165,
+   "cached": 0,
+   "cache_write": 0,
+   "output": 20,
+   "reasoning": 0,
+   "usd": 0.00253,
+   "searches": 0,
+   "pages": 0,
+   "tool_chars": 0,
+   "calls": 1,
+   "first_input": 1165,
+   "new_input": 1165,
+   "resent": 0
+  }
+ ]
+}

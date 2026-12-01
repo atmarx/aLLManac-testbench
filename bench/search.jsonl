@@ -1,0 +1,12 @@
+# What search costs, asked the way staff would.  Lines that share a "chat" are one conversation,
+# in order: a follow-up carries everything before it, tool results included.  Asked of the Search
+# mode and of the plain modes that answer the same questions from memory.
+{"chat": "weather", "id": "weather-1", "prompt": "What's the weather forecast for Philadelphia this weekend?"}
+{"chat": "weather", "id": "weather-2", "prompt": "Will it be warm enough for an outdoor lunch on Saturday?"}
+{"chat": "release", "id": "release-1", "prompt": "What's new in the latest Python release?"}
+{"chat": "release", "id": "release-2", "prompt": "Which of those changes matter for a team that mostly writes data analysis scripts?"}
+{"chat": "policy", "id": "policy-1", "prompt": "What does the NIH Data Management and Sharing policy require a plan to include?"}
+{"chat": "policy", "id": "policy-2", "prompt": "Turn that into a short checklist I can send to a faculty member."}
+{"chat": "compare", "id": "compare-1", "prompt": "Compare the current education pricing for Zoom and Microsoft Teams."}
+{"chat": "time", "id": "time-1", "prompt": "What time is it in Sydney?"}
+{"chat": "rewrite", "id": "rewrite-1", "prompt": "Rewrite this to sound friendlier: Your request has been denied due to missing documentation."}

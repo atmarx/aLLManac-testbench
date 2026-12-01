@@ -15,6 +15,9 @@ import pathlib
 import re
 
 FINDINGS = json.loads((pathlib.Path(__file__).resolve().parent / "findings.json").read_text())
+# What search measured, from bench/search_findings.py; absent until a box has run it.
+_SEARCH_FILE = pathlib.Path(__file__).resolve().parent / "search.json"
+SEARCH = json.loads(_SEARCH_FILE.read_text()) if _SEARCH_FILE.is_file() else None
 
 TIERS = ["instant", "mini", "thinking", "pro"]
 NAMES = {"instant": "Instant", "mini": "Mini", "thinking": "Thinking", "pro": "Pro"}
@@ -332,6 +335,91 @@ def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int | No
     return res
 
 
+LEVELS = {"average": "mean", "heavy": "p90", "worst": "max"}
+
+
+def _turn_usd(t: dict, r: dict) -> float:
+    """Dollars for a measured turn's tokens at rates r (i, c, w, o): input the cache neither
+    read nor wrote at the input rate, cache reads and writes at theirs, output (reasoning
+    included) at the output rate."""
+    plain = max(t["input"] - t["cached"] - t["cache_write"], 0)
+    return (plain * r["i"] + t["cached"] * r["c"] + t["cache_write"] * r["w"] + t["output"] * r["o"]) / 1e6
+
+
+def _turn(mode: dict, part: str, stat: str) -> dict:
+    g = mode.get(part) or mode.get("opening")
+    return {k: g[k][stat] for k in ("calls", "searches", "pages", "input", "cached", "cache_write", "output",
+                                    "reasoning", "new_input", "resent", "first_input")}
+
+
+def price_search(people: int = 100, chats_per_person_month: float = 20, search_share: float = 0.25,
+                 followups: float = 1.0, level: str = "average", instead: str = "instant",
+                 model: str = "sol") -> dict:
+    """What turning search on does to a month of chat: people x chats a month, a share of the chats
+    in Search, each chat an opening question and some follow-ups.  Every number per turn is
+    measured (search.json); the rest is multiplication."""
+    if not SEARCH:
+        raise ValueError("Search hasn't been measured on this box yet, so there's nothing to extrapolate from.")
+    modes = SEARCH["modes"]
+    if "search" not in modes:
+        raise ValueError("The measurements have no Search turns.")
+    instead = (instead or "instant").strip().lower()
+    if instead not in modes or instead == "search":
+        raise ValueError(f"instead must be a measured mode other than search: {', '.join(m for m in modes if m != 'search')}")
+    level = (level or "average").strip().lower()
+    if level not in LEVELS:
+        raise ValueError("level must be average, heavy (a 90th-percentile turn) or worst (the costliest turn measured).")
+    m = (model or "sol").strip().lower()
+    model = "astra" if "astra" in m or m == "pro" else "sol" if "sol" in m else None
+    if not model:
+        raise ValueError("model must be sol or astra (gpt-6.2-sol or gpt-6.2-astra).")
+    share = float(search_share)
+    if not 0.0 <= share <= 1.0:
+        raise ValueError("search_share is a fraction of the chats, from 0 to 1.")
+    if people < 0 or chats_per_person_month < 0 or followups < 0:
+        raise ValueError("People, chats and follow-ups can't be negative.")
+    rr = FINDINGS["rates"]["usd_per_million"][model]
+    r = {"i": rr["input"], "c": rr["cached_input"], "w": rr.get("cache_write", rr["input"]), "o": rr["output"]}
+    stat = LEVELS[level]
+    # The plain mode is always priced at its average: the question is what search adds.
+    plain_open, plain_follow = _turn(modes[instead], "opening", "mean"), _turn(modes[instead], "followup", "mean")
+    s_open, s_follow = _turn(modes["search"], "opening", stat), _turn(modes["search"], "followup", stat)
+    keys = ("input", "cached", "cache_write", "output", "reasoning")
+
+    def chat(o, f):
+        t = {k: o[k] + followups * f[k] for k in keys}
+        t["usd"] = _turn_usd(o, r) + followups * _turn_usd(f, r)
+        return t
+
+    plain_chat, search_chat = chat(plain_open, plain_follow), chat(s_open, s_follow)
+    chats = people * chats_per_person_month
+    without = {k: chats * plain_chat[k] for k in (*keys, "usd")}
+    with_ = {k: chats * ((1 - share) * plain_chat[k] + share * search_chat[k]) for k in (*keys, "usd")}
+    # The same search turn with no prompt cache: every input token at the input rate.
+    nocache = {**s_open, "cached": 0, "cache_write": 0}
+    res = {
+        "people": people, "chats_per_person_month": chats_per_person_month, "chats_per_month": chats,
+        "search_share": share, "followups_per_chat": followups, "level": level, "instead": instead,
+        "model": FINDINGS["rates"]["models"][model], "rates_as_of": FINDINGS["rates"]["source"],
+        "per_month": {"without_search": without, "with_search": with_},
+        "token_multiple": (with_["input"] + with_["output"]) / max(without["input"] + without["output"], 1),
+        "cost_multiple": with_["usd"] / without["usd"] if without["usd"] else None,
+        "one_chat": {"plain": plain_chat, "search": search_chat},
+        "search_turn": {**s_open, "usd": _turn_usd(s_open, r), "usd_without_cache": _turn_usd(nocache, r),
+                        "resent_share": s_open["resent"] / max(s_open["input"], 1)},
+        "search_followup": {**s_follow, "usd": _turn_usd(s_follow, r)},
+        "plain_turn": {**plain_open, "usd": _turn_usd(plain_open, r)},
+        "plain_followup": {**plain_follow, "usd": _turn_usd(plain_follow, r)},
+        "measured": {"as_of": SEARCH["as_of"], "runs": SEARCH["runs"],
+                     "search_turns": (modes["search"]["opening"] or {}).get("turns", 0)
+                                     + ((modes["search"].get("followup") or {}).get("turns", 0)),
+                     "where": SEARCH.get("where", ""),
+                     "tokens_measured_on": modes["search"]["model_group"]},
+    }
+    res["markdown"] = report(["search"], search=res)
+    return res
+
+
 TOPICS = ["rates", "edu", "measured", "time_questions", "brisbane", "caching", "agent_loop"]
 ALIASES = {"cache": "caching", "date": "time_questions", "time": "time_questions", "billing": "edu", "prices": "rates", "loop": "agent_loop"}
 
@@ -366,15 +454,15 @@ def _table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(str, r)) + " |" for r in rows])
 
 
-SECTIONS = ["per_question", "time_and_date", "brisbane", "caching", "edu_billing", "usage", "agent_loop"]
+SECTIONS = ["per_question", "time_and_date", "brisbane", "caching", "edu_billing", "usage", "agent_loop", "search"]
 
 
 def report(sections: list[str] | None = None, usage: dict | None = None, loop: dict | None = None,
-           prompt: dict | None = None) -> str:
+           prompt: dict | None = None, search: dict | None = None) -> str:
     """Parts of the benchmark report as markdown.  usage is a price_usage() result, loop a
     price_agent_loop() result, prompt a price_prompt() result; each section that needs one is
     skipped without it."""
-    sections = sections or [s for s in SECTIONS if s not in ("usage", "agent_loop")]
+    sections = sections or [s for s in SECTIONS if s not in ("usage", "agent_loop", "search")]
     F, out = FINDINGS, []
     meas, modes = F["measured"], F["modes"]
     for s in sections:
@@ -427,6 +515,41 @@ def report(sections: list[str] | None = None, usage: dict | None = None, loop: d
             if u["left_out_prompts"]:
                 notes.append(f"{u['left_out_prompts']:,.0f} prompts were left out: their model could not be placed.")
             out.append(head + "\n\n" + _table(["Mode", "Prompts", *(l for _, l in SCENARIOS)], rows) + ("\n\n" + "  ".join(notes) if notes else ""))
+        elif s == "search" and search:
+            S, pm = search, search["per_month"]
+            st, pt, sf, pf = S["search_turn"], S["plain_turn"], S["search_followup"], S["plain_followup"]
+            name = NAMES.get(S["instead"], S["instead"].title())
+            lvl = {"average": "an average", "heavy": "a 90th-percentile", "worst": "the costliest measured"}[S["level"]]
+            head = (f"## What search adds\n\n{S['people']:,} people, {S['chats_per_person_month']:g} chats each a month, "
+                    f"{round(S['search_share'] * 100)}% of them in Search, {S['followups_per_chat']:g} follow-up"
+                    f"{'' if S['followups_per_chat'] == 1 else 's'} a chat, against {name} for everything.  "
+                    f"Search turns are {lvl} measured turn; {name} is its average.")
+            rows = [["Without search", f"{pm['without_search']['input']:,.0f}", f"{pm['without_search']['output']:,.0f}", money(pm["without_search"]["usd"])],
+                    ["With search", f"{pm['with_search']['input']:,.0f}", f"{pm['with_search']['output']:,.0f}", money(pm["with_search"]["usd"])]]
+            mult = (f"Search multiplies the month's tokens by {S['token_multiple']:.1f} and its cost by {S['cost_multiple']:.1f}."
+                    if S["cost_multiple"] else "")
+            turn = _table(["One turn", f"{name}", "Search"], [
+                ["Model calls", f"{pt['calls']:.1f}", f"{st['calls']:.1f}"],
+                ["Searches, pages read", "0, 0", f"{st['searches']:.1f}, {st['pages']:.1f}"],
+                ["Input tokens", f"{pt['input']:,.0f}", f"{st['input']:,.0f}"],
+                ["of which sent again within the turn", f"{pt['resent']:,.0f}", f"{st['resent']:,.0f} ({st['resent_share'] * 100:.0f}%)"],
+                ["of which read from the cache", f"{pt['cached']:,.0f}", f"{st['cached']:,.0f}"],
+                ["Output tokens (reasoning included)", f"{pt['output']:,.0f}", f"{st['output']:,.0f}"],
+                ["Cost", money(pt["usd"]), money(st["usd"])],
+                ["A follow-up in the same chat", f"{pf['input']:,.0f} in, {money(pf['usd'])}", f"{sf['input']:,.0f} in, {money(sf['usd'])}"]])
+            how = (f"**How it grows.**  A search turn is a loop: the model asks for a search, reads what comes back, and asks again, "
+                   f"{st['calls']:.0f} model calls in {lvl} turn.  "
+                   f"Every call sends the whole turn so far again, so the input grows with the square of the steps: "
+                   f"{st['resent_share'] * 100:.0f}% of a search turn's input is text it already sent.  "
+                   f"The prompt cache reads most of that back at a twentieth of the price; without it, the same turn would cost "
+                   f"{money(st['usd_without_cache'])}.  What the turn found stays in the chat, so each follow-up carries it again.  "
+                   "Searches themselves cost nothing per call here (the box runs its own search engine); the tokens are the bill.")
+            M = S["measured"]
+            basis = (f"Measured {M['as_of']} on {M['search_turns']} Search turns ({M['tokens_measured_on']}) through the testbench's chat, "
+                     f"priced at {S['model']} rates ({S['rates_as_of']}).  How many steps a turn takes depends on what the search engine "
+                     "returns, so a box with better results may take fewer.")
+            out.append(head + "\n\n" + _table(["A month", "Input tokens", "Output tokens", "Cost"], rows) + "\n\n" + mult
+                       + "\n\n" + turn + "\n\n" + how + "\n\n" + basis)
         elif s == "agent_loop" and loop:
             L = loop
             out.append("## One prompt that reads the web\n\n" + _table(["Part", "Tokens", "Cost"], [
@@ -445,6 +568,7 @@ DESCRIPTIONS = {
     "price_prompt": "What one prompt costs on ChatGPT Edu and on the API, for a mode (instant, mini, thinking or pro).  Token counts default to what our benchmark measured; give your own to price a longer prompt.  cached_share is the part of the input the API reads from its cache, 0 to 1.  Edu's price is in credits and in dollars; show the markdown table as it is.",
     "price_usage": "Price a usage report both ways: Edu credits against the API, at the measured average and at a worst case, with and without caching.  Paste the report's text: the workspace message report (one row per person, with model_to_messages), OpenAI's credit bill, or rows of person, model and prompt count.  For a file over 200 KB, use the calculator page instead; it reads the file in the browser.",
     "price_agent_loop": "What a single prompt costs when it reads several web pages before answering: each page is new input, everything before it is re-read from the cache, then the model thinks and answers.  Compares it with the Edu message it replaces (Pro for astra, Thinking for sol).  Leave thinking_tokens and answer_tokens out unless you know them: the tool then uses the measured average for that mode.",
+    "price_search": "What turning on web search does to a month of chat, from search turns measured through this testbench: people, chats each a month, the share of chats in Search, and follow-ups per chat.  It says how many tokens and dollars the month comes to with and without search, what one search turn does (model calls, searches, pages, how much of its input is sent again), and why it grows.  level is average (the default), heavy (a 90th-percentile turn for every search) or worst.  instead is the mode people would otherwise use (instant by default).  Show the markdown as it is.",
     "findings": "The benchmark's measured findings, with their dates: rates, how Edu bills, cost per question, the time-and-date questions, Brisbane, and caching.",
     "report": "Parts of the benchmark report as markdown tables, ready to show: per_question, time_and_date, brisbane, caching, edu_billing, and (given a pasted report or loop sizes) usage and agent_loop.",
 }

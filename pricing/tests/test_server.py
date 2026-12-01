@@ -17,7 +17,7 @@ import pytest
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
-TOOLS = ["price_prompt", "price_usage", "price_agent_loop", "findings", "report"]
+TOOLS = ["price_prompt", "price_usage", "price_agent_loop", "price_search", "findings", "report"]
 LINK = "https://testbench.example.edu/pricing/report/"
 # Two people, in the simple person,model,count shape.
 ROWS = "email,model,count\na@example.edu,gpt-6.2-thinking,40\nb@example.edu,gpt-6.2-instant,100\n"
@@ -153,6 +153,29 @@ def test_a_loop_size_left_out_takes_pricings_default(server, monkeypatch):
     body(call(server, "price_agent_loop", pages=5, tokens_per_page=3000, thinking_tokens=900,
               answer_tokens=0, model="sol"))
     assert seen == {"thinking_tokens": 900, "answer_tokens": 0, "model": "sol"}
+
+
+def test_search_passes_only_what_was_given_and_refuses_in_words(server, monkeypatch):
+    seen = {}
+
+    def spy(people, chats, share, followups, **kw):
+        seen.update(kw, args=(people, chats, share, followups))
+        return {"ok": True}
+    monkeypatch.setattr(server.pricing, "price_search", spy)
+    body(call(server, "price_search"))
+    assert seen == {"args": (100, 20, 0.25, 1.0)}
+    body(call(server, "price_search", people=40, search_share=0.5, level="heavy"))
+    assert seen["level"] == "heavy" and seen["args"][0] == 40
+
+
+def test_search_answers_from_the_measured_turns(server):
+    if server.pricing.SEARCH is None:
+        pytest.skip("no search.json")
+    got = body(call(server, "price_search", search_share=0.5))
+    assert got["per_month"]["with_search"]["usd"] > got["per_month"]["without_search"]["usd"]
+    assert "## What search adds" in got["markdown"]
+    r = call(server, "price_search", search_share=2)
+    assert r.is_error and "fraction of the chats" in text(r)
 
 
 def test_findings_list_their_topics_by_default_and_answer_one(server):

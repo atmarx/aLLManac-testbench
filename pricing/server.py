@@ -10,7 +10,7 @@ key, no model calls, no identity headers, nothing written to disk.  A pasted
 usage report is parsed in memory and dropped when the call returns.
 
 What it uses from pricing.py: price_prompt, price_usage, price_agent_loop,
-findings, report (given price_usage's and price_agent_loop's results for its
+price_search, findings, report (given price_usage's and price_agent_loop's results for its
 usage and agent_loop sections), and DESCRIPTIONS, one per tool.  A tool's
 defaults are pricing's own: an argument the model leaves out is passed as
 None or not at all, never as a second opinion.
@@ -143,6 +143,15 @@ def price_usage(report: str, months: float | None = None, cached_share: float | 
 def price_agent_loop(pages: int, tokens_per_page: int, thinking_tokens: int | None = None,
                      answer_tokens: int | None = None, model: str | None = None) -> dict:
     return _loop(pages, tokens_per_page, thinking_tokens, answer_tokens, model)
+
+
+@mcp.tool(description=_words("price_search"), annotations=READ_ONLY)
+def price_search(people: int = 100, chats_per_person_month: float = 20, search_share: float = 0.25,
+                 followups: float = 1.0, level: str | None = None, instead: str | None = None,
+                 model: str | None = None) -> dict:
+    given = {"level": level, "instead": instead, "model": model}
+    kw = {k: v for k, v in given.items() if v is not None and v != ""}
+    return _call(pricing.price_search, people, chats_per_person_month, search_share, followups, **kw)
 
 
 @mcp.tool(description=_words("findings"), annotations=READ_ONLY)

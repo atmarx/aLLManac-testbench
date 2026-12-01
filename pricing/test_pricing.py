@@ -143,6 +143,75 @@ class Report(unittest.TestCase):
         self.assertIn("Your usage", P.report(["usage"], usage=P.price_usage(SIMPLE)))
 
 
+def _stat(**kw):
+    """A made-up search.json group: every statistic the same, so the arithmetic is easy to check."""
+    base = {"calls": 1, "searches": 0, "pages": 0, "tool_chars": 0, "input": 1000, "cached": 0, "cache_write": 0,
+            "output": 300, "reasoning": 0, "usd": 0, "new_input": 1000, "resent": 0, "first_input": 1000}
+    base.update(kw)
+    return {"turns": 3, **{k: {"mean": v, "p50": v, "p90": v * 2, "max": v * 3} for k, v in base.items()}}
+
+
+FAKE_SEARCH = {
+    "as_of": "2026-11-30", "runs": ["fixture"], "where": "",
+    "modes": {
+        "instant": {"label": "Instant", "model_group": "testbench-instant", "effort": "low",
+                    "opening": _stat(), "followup": _stat(input=2000, new_input=2000, first_input=2000)},
+        "search": {"label": "Search", "model_group": "testbench-search", "effort": "medium",
+                   "opening": _stat(calls=10, searches=8, pages=2, input=100000, cached=80000, cache_write=10000,
+                                    output=1000, new_input=18000, resent=82000, first_input=1200),
+                   "followup": _stat(input=20000, cached=18000, new_input=20000)},
+    },
+}
+
+
+class Search(unittest.TestCase):
+    def setUp(self):
+        self.saved, P.SEARCH = P.SEARCH, FAKE_SEARCH
+
+    def tearDown(self):
+        P.SEARCH = self.saved
+
+    def test_one_turn_priced_with_cache_writes(self):
+        r = P.price_search(people=1, chats_per_person_month=1, search_share=1.0, followups=0)
+        # sol: 10,000 plain at $2, 80,000 cached at $0.10, 10,000 written at $2.50, 1,000 out at $10
+        self.assertAlmostEqual(r["search_turn"]["usd"], (10000 * 2 + 80000 * 0.1 + 10000 * 2.5 + 1000 * 10) / 1e6)
+        self.assertAlmostEqual(r["search_turn"]["usd_without_cache"], (100000 * 2 + 1000 * 10) / 1e6)
+        self.assertAlmostEqual(r["search_turn"]["resent_share"], 0.82)
+        self.assertAlmostEqual(r["per_month"]["with_search"]["usd"], r["search_turn"]["usd"])
+
+    def test_share_scales_between_the_two(self):
+        none = P.price_search(search_share=0)
+        self.assertAlmostEqual(none["cost_multiple"], 1.0)
+        half, full = P.price_search(search_share=0.5), P.price_search(search_share=1.0)
+        w = half["per_month"]["without_search"]["usd"]
+        self.assertAlmostEqual(half["per_month"]["with_search"]["usd"] - w, (full["per_month"]["with_search"]["usd"] - w) / 2)
+        self.assertEqual(half["chats_per_month"], 100 * 20)
+
+    def test_followups_carry(self):
+        a, b = P.price_search(followups=0), P.price_search(followups=2)
+        self.assertGreater(b["per_month"]["with_search"]["input"], a["per_month"]["with_search"]["input"])
+
+    def test_levels_and_model(self):
+        avg, heavy = P.price_search(), P.price_search(level="heavy")
+        self.assertAlmostEqual(heavy["search_turn"]["input"], 2 * avg["search_turn"]["input"])
+        self.assertEqual(heavy["plain_turn"]["input"], avg["plain_turn"]["input"])   # the plain mode stays at its average
+        self.assertGreater(P.price_search(model="astra")["search_turn"]["usd"], avg["search_turn"]["usd"])
+
+    def test_refusals(self):
+        for kw in ({"search_share": 1.5}, {"level": "median"}, {"instead": "search"}, {"model": "luna"}, {"people": -1}):
+            with self.assertRaises(ValueError, msg=kw):
+                P.price_search(**kw)
+        P.SEARCH = None
+        with self.assertRaises(ValueError):
+            P.price_search()
+
+    def test_markdown(self):
+        md = P.price_search()["markdown"]
+        for h in ("## What search adds", "How it grows", "Without search", "With search"):
+            self.assertIn(h, md)
+        self.assertNotIn("—", md)
+
+
 SAMPLES = os.environ.get("PRICING_SAMPLES")
 
 

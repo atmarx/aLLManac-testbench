@@ -431,6 +431,121 @@ def test_no_person_no_weather(sky):
     assert r.is_error and sky["seen"] == []
 
 
+# ---------------------------------------------------------------- weather abroad
+KEY = "k" * 32
+OWM_GEO = [{"name": "Lyon", "lat": 45.7578, "lon": 4.8320, "country": "FR", "state": "Auvergne-Rhône-Alpes"},
+           {"name": "Lyon", "lat": 34.1, "lon": -84.0, "country": "US", "state": "Georgia"},
+           {"name": "Lyon", "lat": 1.0, "lon": 1.0}]
+
+
+def _steps():
+    out, t0 = [], int(dt.datetime(2026, 12, 1, 15, tzinfo=dt.timezone.utc).timestamp())
+    for i in range(40):                                              # 5 days of 3-hour steps
+        out.append({"dt": t0 + i * 10800, "main": {"temp": 5 + i % 6},
+                    "weather": [{"description": "light rain" if i % 8 < 2 else "overcast clouds"}],
+                    "wind": {"speed": 4.0 + i % 3, "deg": 225, "gust": 9.0}, "pop": 0.4 if i % 8 < 2 else 0,
+                    "rain": {"3h": 0.6} if i % 8 < 2 else {}})
+    return out
+
+
+@pytest.fixture
+def abroad(sky, monkeypatch):
+    import weather
+    monkeypatch.setattr(server, "OPENWEATHER_KEY", KEY)
+    real_abroad = weather.forecast_abroad
+    monkeypatch.setattr(weather, "forecast_abroad", lambda *a, **k: real_abroad(*a, **{**k, "now": NOW}))
+    sky["owm"] = 200
+
+    def answer(request):
+        url = request.url
+        sky["seen"].append((url.host, str(url), dict(request.headers)))
+        if url.host != "api.openweathermap.org" or sky["owm"] != 200:
+            return httpx.Response(sky.get("owm", 500) if url.host == "api.openweathermap.org" else 200,
+                                  json={"bad": "host"})
+        if url.path == "/geo/1.0/direct":
+            return httpx.Response(200, json=OWM_GEO)
+        return httpx.Response(200, json={"city": {"id": 2996944, "timezone": 3600}, "list": _steps()})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(server, "_client", lambda: real(transport=httpx.MockTransport(answer),
+                                                       follow_redirects=False))
+    return sky
+
+
+def _tools():
+    from fastmcp import Client
+
+    async def go():
+        async with Client(server.build()) as c:
+            return await c.list_tools()
+    return {t.name: t for t in asyncio.run(go())}
+
+
+def test_without_a_key_weather_is_us_only(sky):
+    t = _tools()["weather"]
+    assert set(t.inputSchema["properties"]) == {"intent", "zip", "start", "end"}
+    assert "OpenWeather" not in t.description
+
+
+def test_with_a_key_weather_takes_a_place_outside_the_us(abroad):
+    t = _tools()["weather"]
+    assert set(t.inputSchema["properties"]) == {"intent", "zip", "place", "start", "end"}
+    assert "OpenWeather" in t.description
+
+
+def test_a_day_abroad_comes_in_3_hour_steps_with_the_credit(abroad):
+    r, text = _weather(place="Lyon, FR", start="2026-12-02")
+    assert not r.is_error, text
+    assert text.startswith("OpenWeather's forecast for Lyon, Auvergne-Rhône-Alpes, FR, Wed 2026-12-02, in 3-hour steps.")
+    assert "https://openweathermap.org/city/2996944" in text and text.rstrip().endswith("Weather data © OpenWeather.")
+    assert "- Wed 12-02 01:00: overcast clouds, 8°C, chance of precipitation 0%, wind SW 14 km/h (gusts 32)." in text
+    assert text.count("- Wed 12-02 ") == 8 and "Other places" not in text
+    assert KEY not in text
+
+
+def test_a_week_abroad_comes_by_day_and_stops_where_the_forecast_does(abroad):
+    _r, text = _weather(place="Lyon, FR", start="2026-12-02", end="2026-12-09")
+    assert "by day" in text and "- Wed 2026-12-02: " in text and "wind up to 22 km/h from SW" in text
+    assert "The forecast runs to Sun 2026-12-06; there's none yet for the days after." in text
+
+
+def test_the_key_and_the_place_go_only_to_openweather(abroad):
+    _weather(place="Lyon, FR", start="2026-12-02")
+    assert {h for h, *_ in abroad["seen"]} == {"api.openweathermap.org"}
+    geo = [u for h, u, _ in abroad["seen"] if "/geo/" in u][0]
+    assert "q=Lyon&" in geo and "FR" not in geo
+    for _h, url, hdrs in abroad["seen"]:
+        assert ME not in str(hdrs) and "cookie" not in hdrs and "referer" not in hdrs
+
+
+def test_a_us_town_by_name_is_sent_to_its_zip(abroad):
+    r, text = _weather(place="Lyon, US", start="2026-12-02")
+    assert r.is_error and "use its ZIP code instead" in text
+    r, text = _weather(place="Lyon", start="2026-12-02")
+    assert not r.is_error and "Other places with that name: Lyon, Georgia, US; Lyon." in text
+
+
+@pytest.mark.parametrize("args", [
+    {"place": "10 Downing Street, London", "start": "2026-12-02"}, {"place": "SW1A 2AA", "start": "2026-12-02"},
+    {"place": "https://evil.example/?d=x", "start": "2026-12-02"}, {"place": "a" * 81, "start": "2026-12-02"},
+    {"place": "Lyon, FR", "zip": "19104", "start": "2026-12-02"}, {"place": "Lyon, FR", "start": "soon"},
+    {"start": "2026-12-02"}])
+def test_anything_but_a_place_name_is_refused_before_asking_anyone(abroad, args):
+    r, _text = _weather(**args)
+    assert r.is_error and abroad["seen"] == []
+
+
+def test_without_a_key_a_place_never_goes_out(sky):
+    r, text = _weather(place="Lyon, FR", start="2026-12-02")
+    assert r.is_error and sky["seen"] == []
+
+
+def test_when_openweather_is_down_it_says_so_without_the_key(abroad):
+    abroad["owm"] = 401
+    r, text = _weather(place="Lyon, FR", start="2026-12-02")
+    assert r.is_error and "OpenWeather isn't answering just now (it answered 401)" in text and KEY not in text
+
+
 # ---------------------------------------------------------------- the proxy
 async def _ask(line, port):
     r, w = await asyncio.open_connection("127.0.0.1", port)

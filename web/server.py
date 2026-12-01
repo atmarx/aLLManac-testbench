@@ -52,6 +52,9 @@ IDS_MAX = 100_000
 PAGES_KEPT = 64            # pages kept ten minutes, so part 2 isn't a second fetch
 PAGE_SECONDS = 600
 READS_AT_ONCE = int(os.environ.get("WEB_READS_AT_ONCE", "8"))
+# Forecasts outside the US, from OpenWeather's free plan.  Unset: weather is
+# US only, and no place name goes anywhere.
+OPENWEATHER_KEY = os.environ.get("WEB_OPENWEATHER_KEY", "").strip()
 
 USER_AGENT = "testbench-web/1" + (f" (+{CONTACT})" if CONTACT else "")
 _ID = re.compile(r"^[a-z2-9]{8}$")
@@ -82,6 +85,11 @@ DESCRIPTIONS = {
         "the hour for one or two days and by day and night for longer.  Give the ZIP code and "
         "the dates; work out \"tomorrow\" or \"next week\" from today's date.  Cite the "
         "service and the address it returns."),
+    # Marco's placeholder, for Piper to rewrite: added only when a box sets a key.
+    "weather-abroad": (
+        "  Outside the US, give place instead of zip: a town or city and its country's two-letter "
+        "code, such as \"Lyon, FR\".  That place name goes to OpenWeather, whose forecast comes in "
+        "3-hour steps for about 5 days, with no alerts.  Credit it as it asks."),
 }
 
 SAY = {
@@ -300,21 +308,52 @@ def build():
         except LookupError as e:
             raise ToolError(str(e)) from None
 
-    @mcp.tool(name="weather", description=DESCRIPTIONS["weather"], annotations={**ro, "idempotentHint": True})
-    async def weather_tool(
-        intent: Annotated[str, Field(description=INTENT)] = "",
-        *,
-        zip: Annotated[str, Field(description="A US ZIP code, five digits, such as \"19104\".")],
-        start: Annotated[str, Field(description="The first day, YYYY-MM-DD.")],
-        end: Annotated[str, Field(description="The last day, YYYY-MM-DD.  Leave it out for one day.")] = "",
-    ) -> str:
+    ZIP = Annotated[str, Field(description="A US ZIP code, five digits, such as \"19104\".")]
+    START = Annotated[str, Field(description="The first day, YYYY-MM-DD.")]
+    END = Annotated[str, Field(description="The last day, YYYY-MM-DD.  Leave it out for one day.")]
+
+    async def _weather(zip, place, start, end):
         try:
             caller()
-            weather.ask(zip, start, end or None)       # refused here, nothing goes out
+            if zip and place:
+                raise weather.WeatherError(weather.SAY["both"])
+            if place:
+                weather.place_words(place)                # refused here, nothing goes out
+                weather.dates(start, end or None)
+                async with _client() as c:
+                    return await weather.forecast_abroad(c, OPENWEATHER_KEY, place, start, end or None, USER_AGENT)
+            if not zip:
+                raise weather.WeatherError(weather.SAY["neither"] if OPENWEATHER_KEY else weather.SAY["zip"])
+            weather.ask(zip, start, end or None)           # refused here, nothing goes out
             async with _client() as c:
                 return await weather.forecast(c, zip, start, end or None, USER_AGENT)
         except (LookupError, weather.WeatherError) as e:
             raise ToolError(str(e)) from None
+
+    if OPENWEATHER_KEY:
+        @mcp.tool(name="weather", description=DESCRIPTIONS["weather"] + DESCRIPTIONS["weather-abroad"],
+                  annotations={**ro, "idempotentHint": True})
+        async def weather_anywhere(
+            intent: Annotated[str, Field(description=INTENT)] = "",
+            *,
+            start: START,
+            end: END = "",
+            zip: ZIP = "",
+            place: Annotated[str, Field(description=(
+                "Outside the US only, instead of zip: a town or city and its country's two-letter "
+                "code, such as \"Lyon, FR\".  Never a street address."))] = "",
+        ) -> str:
+            return await _weather(zip, place, start, end)
+    else:
+        @mcp.tool(name="weather", description=DESCRIPTIONS["weather"], annotations={**ro, "idempotentHint": True})
+        async def weather_us(
+            intent: Annotated[str, Field(description=INTENT)] = "",
+            *,
+            zip: ZIP,
+            start: START,
+            end: END = "",
+        ) -> str:
+            return await _weather(zip, "", start, end)
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(request: Request) -> JSONResponse:
@@ -324,7 +363,7 @@ def build():
         at = _last["search_at"]
         return JSONResponse({
             "status": "ok" if ok else "no-backend", "backend": BACKEND,
-            "contact": bool(CONTACT), "ids_held": len(_ids),
+            "contact": bool(CONTACT), "weather_abroad": bool(OPENWEATHER_KEY), "ids_held": len(_ids),
             "last_search": (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at)) if at else None),
             "last_results": _last["results"], "last_unresponsive": _last["unresponsive"],
         }, status_code=200 if ok else 503)

@@ -6,7 +6,7 @@ Three tools for the testbench's **Search** mode: `web_search`, which searches th
 |---|---|---|
 | `web_search(intent, query)` | a few search words | up to 8 results, each with an id, its title, its address and a snippet |
 | `read_page(intent, result, part)` | the id of a result | the page's text (a web page, plain text or a PDF), in parts of 16,000 characters |
-| `weather(intent, zip, start, end)` | a US ZIP code and one date or two | the NWS forecast for those days, by the hour for one or two days and by day and night for longer, with when it was issued, its address and any alerts |
+| `weather(intent, zip, start, end)` | a US ZIP code and one date or two (or, with an OpenWeather key, `place` outside the US) | the NWS forecast for those days, by the hour for one or two days and by day and night for longer, with when it was issued, its address and any alerts |
 
 ## Two channels out, and the rule for each
 
@@ -27,7 +27,8 @@ On the bench, a weather question took 2 to 9 searches and still missed a forecas
 - **One host.**  The server builds every address, and an address the NWS hands back (its forecast URLs) is followed only if it is on `api.weather.gov`.  The NWS's text (forecasts, alert headlines and instructions) goes through the same cleaning as a page.
 - **The days pick the shape.**  One or two days come by the hour (sky, temperature, chance of precipitation, wind), for the umbrella question.  Longer comes by day and night periods with wind speed and direction and the NWS's own wording, for the which-day-is-best question.  Two days past the hourly forecast's end (about 6 days) come by day and night.  Hours already gone are left out.  Alerts for the point come either way.
 - **Never a guess.**  Days past the forecast's end (about 7) get "there's no forecast for these days yet" and the day it runs to.  Days already past get "forecasts, not past weather".  Outside the US and its territories the NWS has no grid, and the tool tells the model to search.
-- **Kept:** grid points a day and forecasts ten minutes, in memory, keyed by place, never by person.
+- **Outside the US, only with a key.**  With `WEB_OPENWEATHER_KEY` set (`TESTBENCH_OPENWEATHER_KEY`, an OpenWeather key on the free plan), `weather` also takes `place` instead of `zip`: a town or city and its country's two-letter code (`Lyon, FR`).  The place is held to letters, spaces and `,.'-`, at most 80 characters, no digits (Vex's rule), and refused before anything is sent otherwise.  The name before the first comma goes to OpenWeather's geocoder, and the town's coordinates to its 5-day forecast in 3-hour steps.  One or two days come by the step, longer by the day.  A place the geocoder puts in the US is sent back to its ZIP code.  Every answer carries "Weather data © OpenWeather", which its terms want visible.  Its free plan permits commercial use (ODbL), 60 calls a minute; **One Call 3.0 is not the free plan** (it bills past 1,000 calls a day), so the key must be a free-plan one.  The key rides in OpenWeather's query string, so no answer or error quotes an OpenWeather address.  Without a key, the `place` argument doesn't exist and no place name goes anywhere; the tool says to search.  Open-Meteo is out: its free API is for evaluation only (xram, 12-01).
+- **Kept:** grid points and places a day, forecasts ten minutes, in memory, keyed by place, never by person.
 
 ## The walls
 

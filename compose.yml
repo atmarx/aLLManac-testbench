@@ -304,9 +304,6 @@ services:
       # Who a site can reach about this box's reads: it goes in the User-Agent.
       WEB_CONTACT: ${TESTBENCH_WEB_CONTACT:-${SOURCES_CONTACT:-}}
       WEB_RESULT_HOURS: ${TESTBENCH_WEB_RESULT_HOURS:-6}
-      # The weather tool: NWS in the US, Open-Meteo elsewhere (free for
-      # non-commercial use).  off: the tool isn't offered.
-      WEB_WEATHER: ${TESTBENCH_WEB_WEATHER:-on}
     read_only: true
     tmpfs: ["/tmp:size=32m"]
     cap_drop: [ALL]

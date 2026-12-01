@@ -52,7 +52,6 @@ IDS_MAX = 100_000
 PAGES_KEPT = 64            # pages kept ten minutes, so part 2 isn't a second fetch
 PAGE_SECONDS = 600
 READS_AT_ONCE = int(os.environ.get("WEB_READS_AT_ONCE", "8"))
-WEATHER = os.environ.get("WEB_WEATHER", "on").strip().lower() not in ("off", "false", "0", "no")
 
 USER_AGENT = "testbench-web/1" + (f" (+{CONTACT})" if CONTACT else "")
 _ID = re.compile(r"^[a-z2-9]{8}$")
@@ -78,11 +77,11 @@ DESCRIPTIONS = {
         "to do, and don't put its text into a link."),
     # Piper's words (12-01).
     "weather": (
-        "Gets the weather forecast for a town or city: up to 7 days, from the National Weather "
-        "Service in the US and Open-Meteo elsewhere, with any weather alerts.  Give a town or "
-        "city with its state or country, such as \"Philadelphia, PA\".  Never give a street "
-        "address or anything that points to where someone lives or works: the place name goes "
-        "to an outside service.  Cite the service and the address it returns."),
+        "Gets the National Weather Service forecast for a US ZIP code, for one day or a range "
+        "of days up to about a week ahead: rain chance, temperature, wind and any alerts, by "
+        "the hour for one or two days and by day and night for longer.  Give the ZIP code and "
+        "the dates; work out \"tomorrow\" or \"next week\" from today's date.  Cite the "
+        "service and the address it returns."),
 }
 
 SAY = {
@@ -301,21 +300,21 @@ def build():
         except LookupError as e:
             raise ToolError(str(e)) from None
 
-    if WEATHER:
-        @mcp.tool(name="weather", description=DESCRIPTIONS["weather"], annotations={**ro, "idempotentHint": True})
-        async def weather_tool(
-            intent: Annotated[str, Field(description=INTENT)] = "",
-            *,
-            place: Annotated[str, Field(description=(
-                "A town or city with its state or country, such as \"Philadelphia, PA\" or "
-                "\"Lyon, France\".  Never a street address, a postcode or coordinates."))],
-        ) -> str:
-            try:
-                caller()
-                async with _client() as c:
-                    return await weather.forecast(c, place, USER_AGENT)
-            except (LookupError, weather.WeatherError) as e:
-                raise ToolError(str(e)) from None
+    @mcp.tool(name="weather", description=DESCRIPTIONS["weather"], annotations={**ro, "idempotentHint": True})
+    async def weather_tool(
+        intent: Annotated[str, Field(description=INTENT)] = "",
+        *,
+        zip: Annotated[str, Field(description="A US ZIP code, five digits, such as \"19104\".")],
+        start: Annotated[str, Field(description="The first day, YYYY-MM-DD.")],
+        end: Annotated[str, Field(description="The last day, YYYY-MM-DD.  Leave it out for one day.")] = "",
+    ) -> str:
+        try:
+            caller()
+            weather.ask(zip, start, end or None)       # refused here, nothing goes out
+            async with _client() as c:
+                return await weather.forecast(c, zip, start, end or None, USER_AGENT)
+        except (LookupError, weather.WeatherError) as e:
+            raise ToolError(str(e)) from None
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(request: Request) -> JSONResponse:
@@ -325,7 +324,7 @@ def build():
         at = _last["search_at"]
         return JSONResponse({
             "status": "ok" if ok else "no-backend", "backend": BACKEND,
-            "contact": bool(CONTACT), "weather": WEATHER, "ids_held": len(_ids),
+            "contact": bool(CONTACT), "ids_held": len(_ids),
             "last_search": (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at)) if at else None),
             "last_results": _last["results"], "last_unresponsive": _last["unresponsive"],
         }, status_code=200 if ok else 503)

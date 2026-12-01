@@ -1,12 +1,12 @@
 # The web service
 
-Three tools for the testbench's **Search** mode: `web_search`, which searches the open web, `read_page`, which reads one of the pages a search returned, and `weather`, which gets a town's forecast.  It is the only place in the testbench where the open web reaches a turn, and the classroom keeps its 11-28 ruling: classes get scholarly sources, and the open web stays here and in the Labs chamber.
+Three tools for the testbench's **Search** mode: `web_search`, which searches the open web, `read_page`, which reads one of the pages a search returned, and `weather`, which gets the National Weather Service's forecast for a ZIP code.  It is the only place in the testbench where the open web reaches a turn, and the classroom keeps its 11-28 ruling: classes get scholarly sources, and the open web stays here and in the Labs chamber.
 
 | Tool | Takes | Returns |
 |---|---|---|
 | `web_search(intent, query)` | a few search words | up to 8 results, each with an id, its title, its address and a snippet |
 | `read_page(intent, result, part)` | the id of a result | the page's text (a web page, plain text or a PDF), in parts of 16,000 characters |
-| `weather(intent, place)` | a town or city, with its state or country | the place as found, the service and its forecast address, when it was issued, up to 7 days, and NWS alerts in the US |
+| `weather(intent, zip, start, end)` | a US ZIP code and one date or two | the NWS forecast for those days, by the hour for one or two days and by day and night for longer, with when it was issued, its address and any alerts |
 
 ## Two channels out, and the rule for each
 
@@ -20,17 +20,18 @@ Three tools for the testbench's **Search** mode: `web_search`, which searches th
 
 ## The weather
 
-On the bench, a weather question took 2 to 9 searches and still missed a forecast one pass in three, because weather pages are built by script and won't read.  `weather` is one call.  (Piper's proposal, 2026-12-01.)
+On the bench, a weather question took 2 to 9 searches and still missed a forecast one pass in three, because weather pages are built by script and won't read.  `weather` is one call.  (Piper's proposal; xram's ruling on its shape, 2026-12-01.)
 
-- **The model gives a place name and nothing else.**  The server builds every address itself, to three fixed hosts (`geocoding-api.open-meteo.com`, `api.weather.gov`, `api.open-meteo.com`), and refuses any other, so this tool carries no more out than `read_page` does: the name before the first comma goes to the geocoder, and the chosen town's centre goes to the forecast service.  A name with a digit, a slash or an address's punctuation in it (a street number, a postcode, coordinates, a link) is refused before anything is sent.
-- **Only populated places.**  The geocoder's parks, airports and streets are dropped.  A state (`PA` or `Pennsylvania`) or a country (`France`, `FR`, `UK`) after the comma picks among the towns with that name; with none, the largest is used and the others are named, so the model can ask.
-- **US and its territories: the National Weather Service**, its 14 day and night periods, its issue time in local time, and its active alerts for that point.  The NWS forecast address is taken from its own answer only if it is on `api.weather.gov`.  When the NWS doesn't answer, Open-Meteo does, and the answer says so.
-- **Elsewhere: Open-Meteo**, 7 days of its model forecast in °C, with its credit (CC BY 4.0) and no alerts.  Its free API is for non-commercial use: a box whose use isn't that reads the terms first, or sets `WEB_WEATHER=off` and the tool isn't offered.  The free API refuses with 503 when it's busy (it did for an hour on 12-01), and the answer says the service isn't answering.
-- **Kept:** forecasts ten minutes and places a day, in memory, keyed by place, never by person.
+- **The model gives a ZIP code and dates, and nothing else.**  The ZIP must be exactly five digits and the dates `YYYY-MM-DD`, at most 14 days.  Anything else is refused before anything is sent.
+- **The ZIP never leaves the box.**  `zcta.tsv.gz` is the Census Bureau's ZCTA gazetteer (public domain, 33,791 areas, 300 KB; `zcta_build.py` remakes it from the Census file).  The ZIP becomes its area's internal point, to 4 decimals, and only that point goes to `api.weather.gov`.  A ZIP with no area of its own (PO boxes only, one building, a new one) isn't in the table, and the tool says to ask for the ZIP of where they'll be.
+- **One host.**  The server builds every address, and an address the NWS hands back (its forecast URLs) is followed only if it is on `api.weather.gov`.  The NWS's text (forecasts, alert headlines and instructions) goes through the same cleaning as a page.
+- **The days pick the shape.**  One or two days come by the hour (sky, temperature, chance of precipitation, wind), for the umbrella question.  Longer comes by day and night periods with wind speed and direction and the NWS's own wording, for the which-day-is-best question.  Two days past the hourly forecast's end (about 6 days) come by day and night.  Hours already gone are left out.  Alerts for the point come either way.
+- **Never a guess.**  Days past the forecast's end (about 7) get "there's no forecast for these days yet" and the day it runs to.  Days already past get "forecasts, not past weather".  Outside the US and its territories the NWS has no grid, and the tool tells the model to search.
+- **Kept:** grid points a day and forecasts ten minutes, in memory, keyed by place, never by person.
 
 ## The walls
 
-- **No route out of its own.**  The service is on `testbench-web`, an internal network.  It reaches two things: the search engine, directly, and the open web only through `testbench-web-egress`.  The weather services go through the proxy too.
+- **No route out of its own.**  The service is on `testbench-web`, an internal network.  It reaches two things: the search engine, directly, and the open web only through `testbench-web-egress`.  The weather tool's calls to the NWS go through the proxy too.
 - **The proxy holds the SSRF wall** (`egress.py`, the platform's sources proxy with `EGRESS_ALLOW=*`).  It opens `CONNECT <host>:443` and nothing else.  It resolves the name itself, refuses it if any address isn't public (`ipaddress.is_global`: 10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16, loopback, `0.0.0.0`, IPv4-mapped IPv6, ULA), and connects to the address it checked, so DNS rebinding can't slip between the check and the connection.  The compose network's names resolve to private addresses, so `litellm`, `openbao` and `testbench-mongo` are refused by name as well; the tests check each.  Decimal and octal forms (`2852039166`) resolve to what they mean and are refused.
 - **What goes out:** https only (an http result is read as https, the same page), port 443 only, no name or password in an address, and never a cookie, a Referer or credentials.  The User-Agent names the service and `WEB_CONTACT` (the box's `SOURCES_CONTACT` by default).
 - **What comes back:** text, HTML and PDF only, up to 3 MB of page or 10 MB of PDF (150 pages), as plain text.  Scripts, styles, navigation, forms and hidden elements are dropped, and a page's `main` or `article` is its text when it marks one.  The markdown that would make the chat fetch something (`![`) or carry something (`](`) is broken up, so page text the model copies can't draw a picture or make a live link.  The edge's `img-src` wall (`no_remote_images`) is the other half of that, and it must be on first.

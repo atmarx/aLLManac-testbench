@@ -11,7 +11,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
  && pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true
 
-COPY server.py pages.py weather.py egress.py ./
+COPY server.py pages.py weather.py zcta.tsv.gz egress.py ./
 RUN useradd -r -u 10001 svc
 USER 10001
 EXPOSE 8080

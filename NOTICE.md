@@ -26,7 +26,7 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 - **Your search words go to outside search engines,** from [INSTITUTION_NAME]'s address and with no name attached.  The assistant writes them from what you type, so they can contain your own phrases.  Leave out names and anything private.
 - **The list of pages your searches returned is kept for six hours,** in memory, so the assistant can open them for you.  Then it's gone.  Nothing about your searches is written to disk.
 - **Pages the assistant reads are fetched through one gateway.**  Its log names each site and how much came back, never who asked for it.
-- **If you ask about the weather, only the rough location of your ZIP code goes to the National Weather Service,** without your name.  The ZIP code itself never leaves.  Forecasts are kept for ten minutes and locations for a day, in memory, by place and never by person.
+- **If you ask about the weather, only the rough location of your ZIP code goes to the National Weather Service,** without your name.  The ZIP code itself never leaves.  Outside the US, where the testbench can give a forecast, only the town's name goes to OpenWeather.  Forecasts are kept for ten minutes and locations for a day, in memory, by place and never by person.
 
 ### Who can see it
 
@@ -54,7 +54,8 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 | The request record holds no text | `store_prompts_in_spend_logs: false`; 0 of 1,366 rows held text (10-02) | @marco | Measured on the platform's gateway, which the testbench uses |
 | Programs: 7 days, deleted within the hour, not backed up | `errands/compute/store.py`; the sweep; the volume is outside `just backup` | @marco | As built (11-30) |
 | Search words from the institution's address, no name | `errands/web/` sends the query only, to the box's own SearXNG, which passes it to the engines from the box's address | @marco | As built (`e242f6a`); corrected 12-01 |
-| Weather: a ZIP's rough location to the NWS, no name; the ZIP never leaves; kept by place | `errands/web/weather.py`: the ZIP is looked up on the box (Census ZCTA table), and only its area's point, to 4 decimals, goes to `api.weather.gov` through the proxy; grid points kept a day, forecasts ten minutes | @marco | As built (`2bb638e`).  An outside-the-US path (OpenWeather, on a key) would add a sentence here |
+| Weather: a ZIP's rough location to the NWS, no name; the ZIP never leaves; kept by place | `errands/web/weather.py`: the ZIP is looked up on the box (Census ZCTA table), and only its area's point, to 4 decimals, goes to `api.weather.gov` through the proxy; grid points kept a day, forecasts ten minutes | @marco | As built (`2bb638e`) |
+| Outside the US, only the town's name to OpenWeather, where offered | `errands/web/weather.py`: with `ERRANDS_OPENWEATHER_KEY` set, the name before the first comma goes to OpenWeather's geocoder, the town's point to 4 decimals to its forecast, one host; without the key, nothing goes and the tool says to search | @marco | As built (Errands `8bf216d`).  No live run yet: no box has a key |
 | Result list six hours, in memory only | `errands/web/server.py` | @marco | As built |
 | The proxy log names sites and sizes, never who | The proxy sees only the tunnel | @marco | As built |
 | No one else is given a copy; no sharing | Sharing off in the render | @geordi | As built |

@@ -17,7 +17,7 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 ### What is kept
 
 - **Your conversations,** in the testbench's own database, until you delete them.  A temporary chat deletes itself after the period the chat software sets.
-- **Nothing here is backed up.**  A conversation you delete is gone, and a fault on the server could lose the ones you kept.  Keep a copy of anything you need.
+- **Your conversations are not backed up.**  A conversation you delete is gone, and a fault on the server could lose the ones you kept.  Keep a copy of anything you need.
 - **The record that you made a request:** a line for each request to a model, under your email address, with the model, the tokens, the cost and the time.  It holds none of the conversation's text.  It stays when you delete the conversation.
 - **In Math & graphs, the programs that ran for you,** for 7 days, so you can open them in the notebook service.  After 7 days a program can't be opened, and it is deleted within the hour after.  Programs are not backed up.
 

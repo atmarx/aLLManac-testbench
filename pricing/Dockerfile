@@ -6,7 +6,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # The math, its findings and the page (README.md says whose each is).
-COPY pricing.py findings.json search.json report.html server.py ./
+COPY pricing.py findings.json search.json report.html notice.py server.py ./
+# The privacy notice lives at the repo's top, so compose hands the repo in as
+# a second build context named "notice" (compose.yml), and only NOTICE.md
+# comes from it.
+COPY --from=notice NOTICE.md ./
 RUN useradd -r -u 10001 svc
 USER svc
 EXPOSE 8080

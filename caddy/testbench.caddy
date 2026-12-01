@@ -50,6 +50,14 @@
     @report_paths path /report /report/*
     respond @report_paths 404
 
+    # The privacy notice the chat's privacy link opens, always public: it's
+    # what a person reads before signing in.  Two exact paths again, served by
+    # the pricing service from NOTICE.md with no script on the page.
+    @privacy path /privacy /privacy/
+    handle @privacy {
+        reverse_proxy testbench-pricing:8080
+    }
+
     reverse_proxy testbench:3080 {
         header_up -X-Tenant-Id
     }

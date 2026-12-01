@@ -192,12 +192,17 @@ services:
   # otherwise.  Off (the default), the edge answers 404 there and nothing links.
   testbench-pricing:
     profiles: ["testbench"]
-    build: ./testbench/pricing
+    build:
+      context: ./testbench/pricing
+      # NOTICE.md, for the /privacy page the chat's privacy link opens.
+      additional_contexts:
+        notice: ./testbench
     # Peak on the homelab Lounge: 76 MiB.
     mem_limit: ${TESTBENCH_MEM_PRICING:-256m}
     environment:
       PRICING_REPORT_PUBLIC: ${TESTBENCH_REPORT_PUBLIC:-off}
       PRICING_REPORT_URL: ${TESTBENCH_PRICING_REPORT_URL:-https://${TESTBENCH_HOST:-}/report/}
+      PRICING_INSTITUTION_NAME: ${TESTBENCH_INSTITUTION_NAME:?}
     read_only: true
     tmpfs:
       - /tmp

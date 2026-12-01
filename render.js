@@ -290,6 +290,11 @@ interface:
   # release by its family; the gateway's spend rows stay the meter of record.
   contextUsage: true
   contextCost: true
+  # The testbench's own notice (NOTICE.md), which the pricing service serves
+  # at /privacy on this host; testbench.caddy routes it.
+  privacyPolicy:
+    externalUrl: ${q(need("DOMAIN_CLIENT").replace(/\/+$/, "") + "/privacy")}
+    openNewTab: true
 
 memory:
   disabled: true

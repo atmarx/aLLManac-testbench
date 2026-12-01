@@ -27,6 +27,7 @@ from fastmcp.exceptions import ToolError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+import notice
 import pricing
 
 HERE = Path(__file__).resolve().parent
@@ -192,9 +193,30 @@ async def report_page(request: Request) -> Response:
     return Response(body, media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
 
 
+# The testbench's privacy notice, which the chat's privacy link opens: the text
+# between NOTICE.md's two rules, institution filled in (notice.py).  Built once
+# at start, so a notice that won't build stops the service rather than serving
+# a wrong page.  No script runs on it at all.
+NOTICE_FILE = Path(os.environ.get("PRICING_NOTICE", HERE / "NOTICE.md"))
+NOTICE_HEADERS = {**PAGE_HEADERS, "Content-Security-Policy": (
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")}
+NOTICE_PAGE = (notice.page(NOTICE_FILE.read_text(encoding="utf-8"),
+                           os.environ.get("PRICING_INSTITUTION_NAME", "").strip() or "the institution")
+               if NOTICE_FILE.is_file() else None)
+
+
+@mcp.custom_route("/privacy/", methods=["GET"])
+@mcp.custom_route("/privacy", methods=["GET"])
+async def privacy_page(request: Request) -> Response:
+    if NOTICE_PAGE is None:
+        return Response("The privacy notice isn't in this build.\n", status_code=404, media_type="text/plain")
+    return Response(NOTICE_PAGE, media_type="text/html; charset=utf-8", headers=NOTICE_HEADERS)
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health(request: Request) -> JSONResponse:
-    return JSONResponse({"status": "ok", "report_page": REPORT_PAGE.is_file()})
+    return JSONResponse({"status": "ok", "report_page": REPORT_PAGE.is_file(),
+                         "privacy_page": NOTICE_PAGE is not None})
 
 
 if __name__ == "__main__":

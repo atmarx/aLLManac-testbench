@@ -26,6 +26,7 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 - **Your search words go to outside search engines,** from [INSTITUTION_NAME]'s address and with no name attached.  The assistant writes them from what you type, so they can contain your own phrases.  Leave out names and anything private.
 - **The list of pages your searches returned is kept for six hours,** in memory, so the assistant can open them for you.  Then it's gone.  Nothing about your searches is written to disk.
 - **Pages the assistant reads are fetched through one gateway.**  Its log names each site and how much came back, never who asked for it.
+- **If you ask about the weather, the place you ask about goes to a weather service,** without your name.  Forecasts are kept for ten minutes and places for a day, in memory, by place and never by person.
 
 ### Who can see it
 
@@ -52,7 +53,8 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 | Conversations not backed up | `just backup` dumps only `alm-mongo`; `testbench-mongo-data` is on no volume list | @geordi | As built (12-01).  **Adding it to a backup changes this sentence in the same commit**; Geordi is adding a note beside the justfile's list |
 | The request record holds no text | `store_prompts_in_spend_logs: false`; 0 of 1,366 rows held text (10-02) | @marco | Measured on the platform's gateway, which the testbench uses |
 | Programs: 7 days, deleted within the hour, not backed up | `compute/store.py`; the sweep; the volume is outside `just backup` | @marco | As built (11-30) |
-| Search words from the institution's address, no name | `web/` sends the query only, through the egress proxy | @marco | As built (`e242f6a`) |
+| Search words from the institution's address, no name | `web/` sends the query only, to the box's own SearXNG, which passes it to the engines from the box's address | @marco | As built (`e242f6a`); corrected 12-01 |
+| Weather: the place goes out, no name; kept by place, ten minutes and a day | `web/weather.py`: a place name to Open-Meteo's geocoder, coordinates to the NWS or Open-Meteo, through the proxy | @marco | As built (`b768e99`).  **Owed:** xram ruled a ZIP code and dates (12-01); when the tool takes a ZIP, check this sentence still holds |
 | Result list six hours, in memory only | `web/server.py` | @marco | As built |
 | The proxy log names sites and sizes, never who | The proxy sees only the tunnel | @marco | As built |
 | No one else is given a copy; no sharing | Sharing off in the render | @geordi | As built |

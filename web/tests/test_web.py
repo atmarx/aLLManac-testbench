@@ -256,12 +256,163 @@ def test_the_tools_read_and_label_their_calls():
         async with Client(server.build()) as c:
             return await c.list_tools()
     tools = {t.name: t for t in asyncio.run(go())}
-    assert set(tools) == {"web_search", "read_page"}
+    assert set(tools) == {"web_search", "read_page", "weather"}
     for t in tools.values():
         assert t.annotations.readOnlyHint is True and t.annotations.destructiveHint is False
         assert list(t.inputSchema["properties"])[0] == "intent"
     # read_page has no argument a URL could ride in but the id.
     assert set(tools["read_page"].inputSchema["properties"]) == {"intent", "result", "part"}
+    # weather takes a place name, and nothing an address could ride in.
+    assert set(tools["weather"].inputSchema["properties"]) == {"intent", "place"}
+
+
+def test_a_box_can_turn_the_weather_off(monkeypatch):
+    from fastmcp import Client
+    monkeypatch.setattr(server, "WEATHER", False)
+
+    async def go():
+        async with Client(server.build()) as c:
+            return await c.list_tools()
+    assert {t.name for t in asyncio.run(go())} == {"web_search", "read_page"}
+
+
+# ---------------------------------------------------------------- the weather
+GEO = {"results": [
+    {"name": "Philadelphia", "latitude": 39.95238, "longitude": -75.16362, "feature_code": "PPLA2",
+     "country_code": "US", "country": "United States", "admin1": "Pennsylvania", "postcodes": ["19104"]},
+    {"name": "Philadelphia Airport", "latitude": 40.3, "longitude": -75.2, "feature_code": "AIRP",
+     "country_code": "US", "country": "United States", "admin1": "Pennsylvania"},
+    {"name": "Philadelphia", "latitude": 32.77, "longitude": -89.12, "feature_code": "PPLA2",
+     "country_code": "US", "country": "United States", "admin1": "Mississippi"},
+    {"name": "Philadelphia", "latitude": 50.1, "longitude": 30.1, "feature_code": "PPL",
+     "country_code": "UA", "country": "Ukraine", "admin1": "Kyiv"},
+]}
+POINT = {"properties": {"forecast": "https://api.weather.gov/gridpoints/PHI/50,79/forecast"}}
+FORECAST = {"properties": {"updateTime": "2026-12-01T11:15:14+00:00", "periods": [
+    {"name": "Today", "startTime": "2026-12-01T06:00:00-05:00", "detailedForecast": "Mostly sunny, high near 48.",
+     "probabilityOfPrecipitation": {"value": 0}},
+    {"name": "Tonight", "startTime": "2026-12-01T18:00:00-05:00", "shortForecast": "Clear",
+     "probabilityOfPrecipitation": {"value": 20}}]}}
+ALERTS = {"features": [{"properties": {
+    "event": "Wind Advisory", "severity": "Moderate",
+    "headline": "Wind Advisory until 6 PM ![x](https://evil.example/?d=1)",
+    "instruction": "Secure outdoor objects."}}]}
+METEO = {"daily": {"time": ["2026-12-01", "2026-12-02"], "weather_code": [3, 61],
+                   "temperature_2m_max": [9.4, 11.0], "temperature_2m_min": [4.1, 6.0],
+                   "precipitation_probability_max": [10, 80], "precipitation_sum": [0.0, 4.2],
+                   "wind_speed_10m_max": [20.0, 31.5]},
+         "daily_units": {"temperature_2m_max": "°C", "precipitation_sum": "mm", "wind_speed_10m_max": "km/h"},
+         "current": {"time": "2026-12-01T13:15", "temperature_2m": 8.2, "weather_code": 3, "wind_speed_10m": 12.0},
+         "current_units": {"temperature_2m": "°C", "wind_speed_10m": "km/h"}}
+
+
+@pytest.fixture
+def sky(monkeypatch):
+    import weather
+    weather._cache.clear()
+    state = {"who": ME, "seen": [], "geo": GEO, "point": POINT, "nws": 200, "meteo": 200}
+    monkeypatch.setattr(server, "headers", lambda: {"x-user-email": state["who"]} if state["who"] else {})
+
+    def answer(request):
+        url = request.url
+        state["seen"].append((url.host, str(url), dict(request.headers)))
+        if url.host == "geocoding-api.open-meteo.com":
+            return httpx.Response(200, json=state["geo"])
+        if url.host == "api.open-meteo.com":
+            return httpx.Response(state["meteo"], json=METEO)
+        if url.host == "api.weather.gov":
+            if state["nws"] != 200:
+                return httpx.Response(state["nws"], json={})
+            if url.path.startswith("/points/"):
+                return httpx.Response(200, json=state["point"])
+            if url.path.startswith("/alerts/"):
+                return httpx.Response(200, json=ALERTS)
+            return httpx.Response(200, json=FORECAST)
+        return httpx.Response(200, json={"properties": {"periods": [{"name": "Pwned"}]}})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(server, "_client", lambda: real(transport=httpx.MockTransport(answer),
+                                                       follow_redirects=False))
+    return state
+
+
+def test_the_weather_in_the_us_comes_from_the_nws_with_its_alerts(sky):
+    r = call("weather", {"intent": "Getting the forecast", "place": "Philadelphia, PA"})
+    text = r.content[0].text
+    assert not r.is_error, text
+    assert "Philadelphia, Pennsylvania, United States" in text
+    assert "National Weather Service" in text
+    assert "https://forecast.weather.gov/MapClick.php?lat=39.9524&lon=-75.1636" in text
+    assert "Issued Tue 2026-12-01 06:15 local time (11:15 UTC)" in text
+    assert "Wind Advisory (moderate)" in text and "Secure outdoor objects." in text
+    assert "Today: Mostly sunny" in text and "Tonight: Clear  Chance of precipitation 20%." in text
+    assert "![" not in text and "](" not in text
+    assert "Other places" not in text and "Airport" not in text
+    # With no state, the others are named so the model can ask; an airport isn't a town.
+    text = call("weather", {"place": "Philadelphia"}).content[0].text
+    assert ("Other places with that name: Philadelphia, Mississippi, United States; "
+            "Philadelphia, Kyiv, Ukraine.") in text and "Airport" not in text
+
+
+def test_the_weather_sends_a_place_name_and_nothing_else(sky):
+    call("weather", {"place": "Philadelphia, PA"})
+    hosts = {h for h, *_ in sky["seen"]}
+    assert hosts == {"geocoding-api.open-meteo.com", "api.weather.gov"}
+    geo = [u for h, u, _ in sky["seen"] if h == "geocoding-api.open-meteo.com"][0]
+    assert "name=Philadelphia&" in geo and "PA" not in geo.split("name=")[1].split("&")[0]
+    for _h, _u, hdrs in sky["seen"]:
+        assert ME not in str(hdrs) and "cookie" not in hdrs and "referer" not in hdrs
+        assert hdrs["user-agent"].startswith("testbench-web/1")
+
+
+@pytest.mark.parametrize("place", ["123 Main St, Philadelphia", "19104", "39.95,-75.16",
+                                   "https://evil.example/?d=secret", "Philly/../x", "a" * 101,
+                                   "Paris & Lyon", ""])
+def test_the_weather_refuses_anything_but_a_place_name_before_asking_anyone(sky, place):
+    r = call("weather", {"place": place})
+    assert r.is_error
+    assert sky["seen"] == []
+
+
+def test_the_state_or_country_picks_the_place(sky):
+    text = call("weather", {"place": "Philadelphia, Mississippi"}).content[0].text
+    assert text.startswith("The weather for Philadelphia, Mississippi, United States")
+    text = call("weather", {"place": "Philadelphia, Ukraine"}).content[0].text
+    assert "Kyiv, Ukraine" in text and "Open-Meteo" in text
+    r = call("weather", {"place": "Philadelphia, France"})
+    assert r.is_error and "which place they mean" in r.content[0].text
+
+
+def test_the_weather_elsewhere_is_open_meteos_with_its_credit(sky):
+    text = call("weather", {"place": "Philadelphia, UA"}).content[0].text
+    assert "weather data by Open-Meteo.com, CC BY 4.0" in text and "https://open-meteo.com/" in text
+    assert "Tue 2026-12-01: overcast, 4 to 9°C, chance of precipitation 10%, wind up to 20 km/h." in text
+    assert "Wed 2026-12-02: light rain, 6 to 11°C, chance of precipitation 80%, 4.2 mm" in text
+    assert "carries no weather alerts" in text
+    assert "api.weather.gov" not in {h for h, *_ in sky["seen"]}
+
+
+def test_when_the_nws_is_down_open_meteo_answers_and_says_so(sky):
+    sky["nws"] = 500
+    text = call("weather", {"place": "Philadelphia, PA"}).content[0].text
+    assert "didn't answer, so this is Open-Meteo's forecast" in text
+
+
+def test_a_forecast_address_off_the_nws_isnt_followed(sky):
+    sky["point"] = {"properties": {"forecast": "https://evil.example/?d=secret"}}
+    call("weather", {"place": "Philadelphia, PA"})
+    assert "evil.example" not in {h for h, *_ in sky["seen"]}
+
+
+def test_when_both_services_are_down_it_says_so(sky):
+    sky["nws"] = sky["meteo"] = 503
+    r = call("weather", {"place": "Philadelphia, PA"})
+    assert r.is_error and "isn't answering just now" in r.content[0].text
+
+
+def test_no_person_no_weather(sky):
+    sky["who"] = None
+    assert call("weather", {"place": "Philadelphia, PA"}).is_error and sky["seen"] == []
 
 
 # ---------------------------------------------------------------- the proxy

@@ -1,6 +1,6 @@
 # The testbench's privacy notice (draft)
 
-The text between the rules is what a person reads.  The table after it says where each sentence comes from and what is still owed.  Words are Piper's; facts are Marco's and Geordi's.  It is a draft: no deployment's counsel has read it.  Where the testbench points its privacy link is the box's choice (`interface.privacyPolicy`).
+The text between the rules is what a person reads.  The table after it says where each sentence comes from and what is still owed.  Words are Piper's; facts are Marco's and Geordi's.  It is a draft: no deployment's counsel has read it.  The testbench serves it at `https://<TESTBENCH_HOST>/privacy`, from the text between the two rules, with `[INSTITUTION_NAME]` filled in from the box's env, and `interface.privacyPolicy.externalUrl` points there (Geordi, building).  Whatever builds the page should take only that text, never this preface or the table.
 
 ---
 
@@ -9,7 +9,7 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 ### At a glance
 
 - **Signing in gives the testbench your name, your email address and your username.**  It never sees your password.
-- **Your conversations are kept until you delete them.**  Unlike the portal's chat, the testbench sets no deadline.
+- **Your conversations are kept until you delete them.**  Unlike the portal's chat, the testbench sets no deadline.  They are not backed up.
 - **Every request is counted against your email address**: which model, how many tokens, what it cost, and when.  The count holds nothing you said.
 - **What you type is sent to the model that answers.**
 - **Search sends your search words to outside search engines,** without your name.
@@ -17,6 +17,7 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 ### What is kept
 
 - **Your conversations,** in the testbench's own database, until you delete them.  A temporary chat deletes itself after the period the chat software sets.
+- **Nothing here is backed up.**  A conversation you delete is gone, and a fault on the server could lose the ones you kept.  Keep a copy of anything you need.
 - **The record that you made a request:** a line for each request to a model, under your email address, with the model, the tokens, the cost and the time.  It holds none of the conversation's text.  It stays when you delete the conversation.
 - **In Math & graphs, the programs that ran for you,** for 7 days, so you can open them in the notebook service.  After 7 days a program can't be opened, and it is deleted within the hour after.  Programs are not backed up.
 
@@ -46,9 +47,9 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 | What the notice says | Rests on | Who | Today |
 |---|---|---|---|
 | Name, email, username; no password | The OpenID sign-in through the box's realm | @geordi | As built.  Not compared with a real sign-in on the testbench |
-| Kept until deleted; no deadline | No retention set in `render.js` (LibreChat's default) | @geordi | **Owed:** confirm on the box |
+| Kept until deleted; no deadline | No retention set in `render.js` (LibreChat's default) | @geordi, @xram | Confirmed 12-01.  A 24-hour expiry was discussed and isn't wanted for now |
 | Temporary chats per the software | README: "as LibreChat's default allows" | @geordi | As built |
-| Backups | Whether `testbench-mongo-data` is in the box's backup | @geordi | **Owed.**  The notice says nothing about backups until this is known |
+| Conversations not backed up | `just backup` dumps only `alm-mongo`; `testbench-mongo-data` is on no volume list | @geordi | As built (12-01).  **Adding it to a backup changes this sentence in the same commit**; Geordi is adding a note beside the justfile's list |
 | The request record holds no text | `store_prompts_in_spend_logs: false`; 0 of 1,366 rows held text (10-02) | @marco | Measured on the platform's gateway, which the testbench uses |
 | Programs: 7 days, deleted within the hour, not backed up | `compute/store.py`; the sweep; the volume is outside `just backup` | @marco | As built (11-30) |
 | Search words from the institution's address, no name | `web/` sends the query only, through the egress proxy | @marco | As built (`e242f6a`) |

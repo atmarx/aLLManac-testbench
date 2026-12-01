@@ -52,10 +52,10 @@ The testbench is a place for staff to try out AI chat on [INSTITUTION_NAME]'s ow
 | Temporary chats per the software | README: "as LibreChat's default allows" | @geordi | As built |
 | Conversations not backed up | `just backup` dumps only `alm-mongo`; `testbench-mongo-data` is on no volume list | @geordi | As built (12-01).  **Adding it to a backup changes this sentence in the same commit**; Geordi is adding a note beside the justfile's list |
 | The request record holds no text | `store_prompts_in_spend_logs: false`; 0 of 1,366 rows held text (10-02) | @marco | Measured on the platform's gateway, which the testbench uses |
-| Programs: 7 days, deleted within the hour, not backed up | `compute/store.py`; the sweep; the volume is outside `just backup` | @marco | As built (11-30) |
-| Search words from the institution's address, no name | `web/` sends the query only, to the box's own SearXNG, which passes it to the engines from the box's address | @marco | As built (`e242f6a`); corrected 12-01 |
-| Weather: a ZIP's rough location to the NWS, no name; the ZIP never leaves; kept by place | `web/weather.py`: the ZIP is looked up on the box (Census ZCTA table), and only its area's point, to 4 decimals, goes to `api.weather.gov` through the proxy; grid points kept a day, forecasts ten minutes | @marco | As built (`2bb638e`).  An outside-the-US path (OpenWeather, on a key) would add a sentence here |
-| Result list six hours, in memory only | `web/server.py` | @marco | As built |
+| Programs: 7 days, deleted within the hour, not backed up | `errands/compute/store.py`; the sweep; the volume is outside `just backup` | @marco | As built (11-30) |
+| Search words from the institution's address, no name | `errands/web/` sends the query only, to the box's own SearXNG, which passes it to the engines from the box's address | @marco | As built (`e242f6a`); corrected 12-01 |
+| Weather: a ZIP's rough location to the NWS, no name; the ZIP never leaves; kept by place | `errands/web/weather.py`: the ZIP is looked up on the box (Census ZCTA table), and only its area's point, to 4 decimals, goes to `api.weather.gov` through the proxy; grid points kept a day, forecasts ten minutes | @marco | As built (`2bb638e`).  An outside-the-US path (OpenWeather, on a key) would add a sentence here |
+| Result list six hours, in memory only | `errands/web/server.py` | @marco | As built |
 | The proxy log names sites and sizes, never who | The proxy sees only the tunnel | @marco | As built |
 | No one else is given a copy; no sharing | Sharing off in the render | @geordi | As built |
 | `[INSTITUTION_NAME]` | `TESTBENCH_INSTITUTION_NAME`, the same slot the prompts take | The box | Nothing fills it in this file yet; the page that serves it would |

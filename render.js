@@ -55,7 +55,7 @@ if (jupyterhub && !/^https?:\/\/[^\s"<>\[\]]+$/.test(jupyterhub)) {
   console.error(`testbench: TESTBENCH_JUPYTERHUB_URL is ${JSON.stringify(jupyterhub)}; use an http(s):// address, or leave it empty.`);
   process.exit(1);
 }
-// The hub can open the chat's own programs too (compute/store.py): with
+// The hub can open the chat's own programs too (errands/compute/store.py): with
 // TESTBENCH_KEEP_PROGRAMS on, the compute server is sent who's asking
 // (X-User-Email, below), saves each program for that person a week, and its
 // answer links to it in this hub.  So it needs the hub named.
@@ -77,9 +77,14 @@ fills["[WHERE_THE_PROGRAM_RUNS]"] = jupyterhub
 // between its role and its style.  A benchmark mode a box has given the tool
 // (TESTBENCH_COMPUTE_MODES, below) gets prompts/with-python.txt after its own
 // overlay: a short lead-in, then the same sections.
+// The errands' prompt sections live with the errands (errands/prompts,
+// mounted at /errands-prompts); the testbench's own are in prompts/ here.
+const ERRAND_PROMPTS = new Set(["search.txt", "compute.txt", "run-python.txt", "with-python.txt"]);
+const errandPrompts = (env.TESTBENCH_ERRAND_PROMPTS ?? "/errands-prompts").trim();
+
 function prompt(mode, withBase = true, withPython = false) {
   const dir = path.join(__dirname, "prompts");
-  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const read = (name) => fs.readFileSync(path.join(ERRAND_PROMPTS.has(name) ? errandPrompts : dir, name), "utf8");
   const own = read(`${mode}.txt`);
   let text = withBase ? read("base.txt") + "\n\n" + own : own;
   if (withPython) text = text.replace(/\s+$/, "") + "\n\n" + read("with-python.txt");
@@ -112,12 +117,19 @@ const computeOn = (env.TESTBENCH_COMPUTE_MODEL ?? "").trim() !== "";
 const COMPUTE_SERVER = "python";
 
 // The search mode, the same way: TESTBENCH_SEARCH_MODEL set, a mode whose
-// turns carry the web service's two tools, web_search and read_page.  Its
-// service has its own profile too (testbench-web: the service, its egress
-// proxy and the search engine), so a box turns on both.  The open web enters
+// turns carry the web errand's tools (web_search, read_page, weather; which
+// of them is TESTBENCH_SEARCH_TOOLS).  The errand has its own profile
+// (errands-web: the service, its egress proxy and the search engine), so a
+// box turns on both.  The open web enters
 // a turn only in this mode, and the edge's image wall (no_remote_images in
 // caddy/testbench.caddy) must be on before it does.
 const searchOn = (env.TESTBENCH_SEARCH_MODEL ?? "").trim() !== "";
+const searchTools = (env.TESTBENCH_SEARCH_TOOLS ?? "web_search,read_page,weather").split(",").map((t) => t.trim()).filter(Boolean);
+const WEB_TOOLS = ["web_search", "read_page", "weather"];
+if (searchOn && (!searchTools.length || searchTools.some((t) => !WEB_TOOLS.includes(t)))) {
+  console.error(`testbench: TESTBENCH_SEARCH_TOOLS takes any of ${WEB_TOOLS.join(", ")}, with commas between.`);
+  process.exit(1);
+}
 const SEARCH_SERVER = "web";
 const anyTools = pricingOn || computeOn || searchOn;
 
@@ -135,7 +147,7 @@ if (strangers.length) {
   process.exit(1);
 }
 if (pythonModes.length && !computeOn) {
-  console.error("testbench: TESTBENCH_COMPUTE_MODES is set and the math mode is off.  Set TESTBENCH_COMPUTE_MODEL and add testbench-compute to COMPOSE_PROFILES first: the modes share its service.");
+  console.error("testbench: TESTBENCH_COMPUTE_MODES is set and the math mode is off.  Set TESTBENCH_COMPUTE_MODEL and add errands-compute to COMPOSE_PROFILES first: the modes share its service.");
   process.exit(1);
 }
 
@@ -217,15 +229,15 @@ function mcpBlock() {
     // timeout: a call may wait 10 s for a slot and then run for the worker's
     // 45 s wall clock.  Unset, LibreChat 0.8.8 passes none and the MCP SDK's
     // 60 s applies, which that leaves almost no room under.
-    ...(computeOn ? [{ key: COMPUTE_SERVER, ...serverUrl("TESTBENCH_COMPUTE_URL", "http://testbench-compute:8080/mcp"),
+    ...(computeOn ? [{ key: COMPUTE_SERVER, ...serverUrl("TESTBENCH_COMPUTE_URL", "http://errands-compute:8080/mcp"),
       title: "Python", description: "Runs a short Python program in a sealed sandbox and returns its output and figures.",
       timeout: 90000, identity: keepPrograms }] : []),
     // Always told who's asking: a result's id opens only for the person whose
-    // search returned it (web/server.py).  timeout: a page read through the
+    // search returned it (errands/web/server.py).  timeout: a page read through the
     // proxy can take 15 s a hop, and a PDF 20 s more to read.
-    ...(searchOn ? [{ key: SEARCH_SERVER, ...serverUrl("TESTBENCH_SEARCH_URL", "http://testbench-web:8080/mcp"),
+    ...(searchOn ? [{ key: SEARCH_SERVER, ...serverUrl("TESTBENCH_SEARCH_URL", "http://errands-web:8080/mcp"),
       title: "Web", description: "Searches the open web and reads the pages its searches return.",
-      timeout: 90000, identity: true }] : []),
+      timeout: 90000, identity: true, tools: searchTools }] : []),
   ];
   return `
 mcpSettings:
@@ -237,10 +249,12 @@ ${servers.map((s) => `  ${s.key}:
     type: streamable-http
     url: ${q(s.url)}
     title: ${q(s.title)}
-    description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}${s.identity ? `
-    # Who's asking: the chat fills it, never the model.
-    headers:
-      X-User-Email: "{{LIBRECHAT_USER_EMAIL}}"` : ""}
+    description: ${q(s.description)}${s.timeout ? `\n    timeout: ${s.timeout}` : ""}${s.identity || s.tools ? `
+    headers:` : ""}${s.identity ? `
+      # Who's asking: the chat fills it, never the model.
+      X-User-Email: "{{LIBRECHAT_USER_EMAIL}}"` : ""}${s.tools ? `
+      # Which of the errand's tools this mode offers (errands/README.md).
+      X-Errands-Tools: ${q(s.tools.join(","))}` : ""}
     # Never offered in the chat's menu: only a mode that pins it carries it.
     chatMenu: false`).join("\n")}
 `;

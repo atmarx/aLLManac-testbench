@@ -1,6 +1,0 @@
-# The server's own, the same pin as the platform's MCP servers.
-fastmcp==3.2.4
-# What fastmcp 3.2.4 pulls in, pinned here because the server calls it directly.
-httpx==0.28.1
-# PDFs, pure Python.  A page's text is all it reads.
-pypdf==7.2.0

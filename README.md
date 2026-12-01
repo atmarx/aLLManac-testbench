@@ -2,7 +2,7 @@
 
 A second LibreChat that sits beside a staff portal's own chat and offers three modes: **Instant**, **Thinking** and **Pro**.  A box can switch on three more, each with tools of its own: **Cost calculator**, **Math & graphs** and **Search**.  It exists to answer one question with real traffic: what does a ChatGPT-style experience cost, and how good is it, when we run it ourselves on API models behind our own gateway?
 
-It is a module, like Et Al: its own repository, checked out at `testbench/` beside the platform, pulled into a box by a compose `include:` behind the `testbench` profile, with its own public host.  It shares nothing with the box's chat but the network: its own Mongo, its own sign-in client, its own gateway key.
+It is a module, like Et Al: its own repository, checked out at `testbench/` beside the platform, pulled into a box by a compose `include:` behind the `testbench` profile, with its own public host.  Its math and search modes mount errands from the Errands package (`errands/`, its own repository), the chat tools any deployment can mount; the cost calculator is its own.  It shares nothing with the box's chat but the network: its own Mongo, its own sign-in client, its own gateway key.
 
 ## The three modes
 
@@ -29,24 +29,24 @@ Optional, and off unless `TESTBENCH_PRICING_MODEL` is set.  It adds a fourth mod
 
 ## The math mode
 
-Optional, and off unless both switches are on: `testbench-compute` in `COMPOSE_PROFILES` (the service) and `TESTBENCH_COMPUTE_MODEL` (the mode).  It adds **Math & graphs**, whose turns carry one tool, `run_python`, from the compute service (`compute/`, its own README).  The model writes a short program; a sealed worker runs it; what it printed and each matplotlib figure come back, and the chat draws the figures under the tool call.  Its prompt is `prompts/compute.txt` alone.
+Optional, and off unless both switches are on: `errands-compute` in `COMPOSE_PROFILES` (the service) and `TESTBENCH_COMPUTE_MODEL` (the mode).  It adds **Math & graphs**, whose turns carry one tool, `run_python`, from the compute errand (the Errands package's `compute/`, its own README).  Errands is its own repository, checked out at `errands/` beside this one; its README says how a deployment mounts an errand, and this testbench is its worked example.  The model writes a short program; a sealed worker runs it; what it printed and each matplotlib figure come back, and the chat draws the figures under the tool call.  Its prompt is the errand's `prompts/compute.txt` alone (mounted at `/errands-prompts`).
 
 - **The host needs Landlock at ABI 6** (Linux 6.12 or newer).  The service's `/health` says what it found, and below 6 it is red and runs nothing.  That is why the service has a profile of its own: a box without it leaves the profile off and keeps the other modes.  The chat's `depends_on` for it is `required: false`.
-- **Its network is its own.**  `testbench-compute` is `internal: true`, and the chat is its only other member, so the service reaches nothing and nothing but the chat reaches it.  No port is published, and the edge has no route to it.
+- **Its network is its own.**  `errands-compute` is `internal: true`, and the chats that mount it are its only other members, so the service reaches nothing and nothing but those chats reach it.  No port is published, and the edge has no route to it.
 - **The server's key is `python`,** which is what the chat prints on the tool line ("in python"); 0.8.8 shows the key, never the server's `title`.  It is pinned to the mode and hidden from the menu (`chatMenu: false`), like the pricing server, and gets a 90 s `timeout`: unset, LibreChat passes none and the MCP SDK's 60 s applies, which a 10 s wait for a slot plus the worker's 45 s would nearly fill.
 - **A figure is a file.**  The chat saves each one under the person's account and shows it again from there.  The file's row carries no conversation, so deleting the chat leaves the figure: it stays in the person's Files panel (which lists figures even with uploads off) until they delete it there.  The stored name carries the server's key.  The model sees a figure only in the turn that drew it; later turns get the printed text.
-- **How a figure looks** is set in two places: the server's defaults (size, crop and house style, in `compute/README.md`) and the prompt's FIGURES section (one plot a figure, surfaces, 3D legends, titles).
-- **A file is the person's to make.**  Asked for an SVG, a PDF, a higher resolution or the code, the mode ends its answer with the whole program and the one `savefig` line that writes the file, and says where it runs: the JupyterHub named in `TESTBENCH_JUPYTERHUB_URL`, or, with that empty, anywhere Python has the four packages.  The server returns PNGs only.  An SVG can carry script and would be served from the chat's own address, and a program hidden in a PNG's metadata would travel unseen with whatever data was pasted into it.
-- **The benchmark modes can carry it too.**  `TESTBENCH_COMPUTE_MODES` takes any of `instant`, `thinking` and `pro`.  A mode named there pins the same server and gets the tool's prompt sections after its own overlay (`prompts/with-python.txt`, then `prompts/run-python.txt`, the file the math mode's prompt takes in as well).  It is off by default for the reason the pricing tools ride only their own mode: the schema and the sections are about 1,900 tokens on every turn, and a benchmark mode that carries them is no longer the mode that was measured.  Turn it on where the box is for use, and leave it off where the box is for comparison.  Not yet run on a box: `run_python` under the Responses API (Pro), and whether Instant at low effort writes programs that run.
-- **Memory:** `TESTBENCH_COMPUTE_WORKERS` (2) programs at once, each up to 2 GiB, in `TESTBENCH_COMPUTE_MEM` (5g).  Raise both together.
+- **How a figure looks** is set in two places: the server's defaults (size, crop and house style, in Errands' `compute/README.md`) and the prompt's FIGURES section (one plot a figure, surfaces, 3D legends, titles).
+- **A file is the person's to make.**  Asked for an SVG, a PDF, a higher resolution or the code, the mode ends its answer with the whole program and the one `savefig` line that writes the file, and says where it runs: the JupyterHub named in `ERRANDS_JUPYTERHUB_URL`, or, with that empty, anywhere Python has the four packages.  The server returns PNGs only.  An SVG can carry script and would be served from the chat's own address, and a program hidden in a PNG's metadata would travel unseen with whatever data was pasted into it.
+- **The benchmark modes can carry it too.**  `TESTBENCH_COMPUTE_MODES` takes any of `instant`, `thinking` and `pro`.  A mode named there pins the same server and gets the tool's prompt sections after its own overlay (the errand's `prompts/with-python.txt`, then `prompts/run-python.txt`, the file the math mode's prompt takes in as well).  It is off by default for the reason the pricing tools ride only their own mode: the schema and the sections are about 1,900 tokens on every turn, and a benchmark mode that carries them is no longer the mode that was measured.  Turn it on where the box is for use, and leave it off where the box is for comparison.  Not yet run on a box: `run_python` under the Responses API (Pro), and whether Instant at low effort writes programs that run.
+- **Memory:** `ERRANDS_COMPUTE_WORKERS` (2) programs at once, each up to 2 GiB, in `ERRANDS_COMPUTE_MEM` (5g).  Raise both together.
 
 ## The search mode
 
-Optional, and off unless both switches are on: `testbench-web` in `COMPOSE_PROFILES` (the web service, its egress proxy and a SearXNG) and `TESTBENCH_SEARCH_MODEL` (the mode).  It adds **Search**, whose turns carry two tools from the web service (`web/`, its own README): `web_search`, which returns results with ids, and `read_page`, which reads a result by its id.  Its prompt is `prompts/search.txt` alone.
+Optional, and off unless both switches are on: `errands-web` in `COMPOSE_PROFILES` (the web service, its egress proxy and a SearXNG) and `TESTBENCH_SEARCH_MODEL` (the mode).  It adds **Search**, whose turns carry the web errand's tools (the Errands package's `web/`, its own README): `web_search`, which returns results with ids, `read_page`, which reads a result by its id, and `weather`, which gets a forecast by ZIP code.  `TESTBENCH_SEARCH_TOOLS` picks which of the three the mode offers (the server's `X-Errands-Tools` header).  Its prompt is the errand's `prompts/search.txt` alone.
 
 - **`read_page` never takes an address,** only the id of a result this person's own search returned, so text in a turn can't send the conversation out in a URL it makes up.  A typed address is searched for first.
 - **The image wall comes first.**  Page text in a turn can get an answer to write an image address that carries the chat out, so the host must send `img-src 'self' data: blob:` (`import no_remote_images` in `caddy/testbench.caddy`, and in a box's own copy of it) before the mode is turned on.  The platform's `egress-check` reads it on `TESTBENCH_HOST`.
-- **Its network is its own.**  `testbench-web` is internal: the web service reaches the search engine directly and the open web only through the proxy, which opens public addresses on 443 and nothing else.  The chat is the only other member.
+- **Its network is its own.**  `errands-web` is internal: the web service reaches the search engine directly and the open web only through the proxy, which opens public addresses on 443 and nothing else.  The chats that mount it are the only other members.
 - **The search words go to outside engines** from the box's address, with no name.  The server key is `web` (the tool line says "in web"), it is pinned to the mode, hidden from the menu, and told who's asking (`X-User-Email`), only so that one person's result ids don't open for another.
 
 ### The step ceiling
@@ -82,10 +82,12 @@ The gateway key and the sign-in secret stay `${VAR}` in the config, for LibreCha
 
 The plumbing lane's, step by step.  It runs on the Lounge's boxes, with the math mode on at the homelab one (2026-11-27).
 
-1. **Check it out** at `testbench/` beside the platform, where `et-al/` is.
-2. **Pull it into the box's compose.**  In `site/compose.yml`, beside Et Al's:
+1. **Check it out** at `testbench/` beside the platform, where `et-al/` is, and Errands at `errands/` (the chat's compose names the errands' networks and services, so the box needs both even with every errand's profile off).
+2. **Pull both into the box's compose.**  In `site/compose.yml`, beside Et Al's:
    ```yaml
    include:
+     - path: ./errands/compose.yml
+       project_directory: .
      - path: ./testbench/compose.yml
        project_directory: .
    ```
@@ -97,7 +99,7 @@ The plumbing lane's, step by step.  It runs on the Lounge's boxes, with the math
        TESTBENCH_REPORT_PUBLIC: ${TESTBENCH_REPORT_PUBLIC:-off}
    ```
 3. **Give it a host.**  Copy `caddy/testbench.caddy` to `site/caddy/hosts/`.  The box's wildcard name and certificate cover `testbench.`.
-4. **Fill `.env`** from `env.snippet`.  `COMPOSE_PROFILES` is the whole list (`edge,et-al,testbench`, and `testbench-compute` too for the math mode).  Make the five secrets once (the commands are in the snippet) and never again.  With `EDGE_TLS=internal`, set `TESTBENCH_EXTRA_CA_CERTS` to the edge's root, which the container already mounts.
+4. **Fill `.env`** from `env.snippet`.  `COMPOSE_PROFILES` is the whole list (`edge,et-al,testbench`, plus `errands-compute` for the math mode and `errands-web` for search).  Errands' own `env.snippet` too, for the errands the modes mount.  Make the five secrets once (the commands are in the snippet) and never again.  With `EDGE_TLS=internal`, set `TESTBENCH_EXTRA_CA_CERTS` to the edge's root, which the container already mounts.
 5. **The realm.**  No realm import: these are steps on the live realm.
    - A confidential client `testbench-chat`, standard flow, redirect URI `https://<TESTBENCH_HOST>/oauth/openid/callback`, web origin `https://<TESTBENCH_HOST>`.  Its secret goes in `.env` as `TESTBENCH_OPENID_CLIENT_SECRET`.
    - A group `/testbench`, and the people who may use the testbench in it.

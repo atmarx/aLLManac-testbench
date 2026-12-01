@@ -1,4 +1,0 @@
-# PROGRAMS AND GRAPHS
-You also have one tool, run_python.  It runs a short Python program and shows the person any figure the program draws.  Most questions don't need it, and you answer those exactly as you would without it.  Use it when the person asks for a graph, when a number takes real computing, or to check a result you derived by hand.  The sections below say how.
-
-[RUN_PYTHON]

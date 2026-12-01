@@ -174,6 +174,11 @@ const modes = [
 });
 
 const endpoint = need("TESTBENCH_ENDPOINT_NAME", "Testbench");
+const stepLimit = Number(need("TESTBENCH_STEP_LIMIT", "40"));
+if (!Number.isInteger(stepLimit) || stepLimit < 10) {
+  console.error(`testbench: TESTBENCH_STEP_LIMIT is ${JSON.stringify(env.TESTBENCH_STEP_LIMIT)}; use a whole number of steps, 10 or more.`);
+  process.exit(1);
+}
 const models = [...new Set(modes.map((m) => m.model))];
 
 const specs = modes.map((m, i) => `    - name: ${q(m.key)}
@@ -335,6 +340,13 @@ endpoints:
     # tools: without it an ephemeral chat's MCP tools are filtered out of the
     # turn.  The builder stays off, so only a spec can attach one.
     capabilities: [${anyTools ? q("tools") : ""}]
+    # A runaway ceiling, not a budget (xram, 12-01): 40 graph steps is about
+    # 20 model calls, and the longest measured Search turn took 17.  At the
+    # limit LibreChat ends the turn "unfinished" with a Continue button and no
+    # final answer, so it should fire only on a turn that's looping.  The
+    # prompts keep the average down (README, "The step ceiling").
+    recursionLimit: ${stepLimit}
+    maxRecursionLimit: ${stepLimit}
 ${anyTools ? mcpBlock() : ""}`;
 
 fs.mkdirSync(path.dirname(out), { recursive: true });

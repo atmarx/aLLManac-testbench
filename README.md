@@ -49,6 +49,12 @@ Optional, and off unless both switches are on: `testbench-web` in `COMPOSE_PROFI
 - **Its network is its own.**  `testbench-web` is internal: the web service reaches the search engine directly and the open web only through the proxy, which opens public addresses on 443 and nothing else.  The chat is the only other member.
 - **The search words go to outside engines** from the box's address, with no name.  The server key is `web` (the tool line says "in web"), it is pinned to the mode, hidden from the menu, and told who's asking (`X-User-Email`), only so that one person's result ids don't open for another.
 
+### The step ceiling
+
+A turn that calls tools gets at most **40 steps** (`endpoints.agents.recursionLimit` in the render, `TESTBENCH_STEP_LIMIT` to change it).  A step is one model call or one round of tool calls, so 40 is about 20 model calls.  The longest Search turn measured so far, a two-vendor price comparison, took 17.  It's a ceiling for a turn that's looping, not a budget: the prompts keep the average down (`pricing/search.json` has the measured turns).
+
+**When it fires, the person sees the turn marked unfinished, with a Continue button, and no final answer.**  LibreChat stops the run where it is and never gives the model a last call to write one: what's on screen is the tool calls and any text before them.  The chat's log has `Tool call limit reached; ending the turn as incomplete`.  Seeing that often means a prompt is sending the model after something it can't find, not that the ceiling is too low.
+
 ## The system prompt
 
 The three benchmark modes' prompts in `prompts/` are copied unchanged from the institutional chatbot benchmark kit: a shared base and one overlay per mode, written with ChatGPT for this comparison.  `pricing.txt` and `compute.txt` are this module's own, and each is its mode's whole prompt, without the base.  The kit's three placeholders (`[ASSISTANT_NAME]`, `[INSTITUTION_NAME]`, `[INTENDED_AUDIENCES]`) are filled from `.env`, and a mode won't start with any left unfilled.  The math prompt has one slot of its own, `[WHERE_THE_PROGRAM_RUNS]`, which `render.js` fills from `TESTBENCH_JUPYTERHUB_URL`.

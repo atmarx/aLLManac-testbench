@@ -15,7 +15,7 @@
 #
 # Its services sit behind the `testbench` profile; add it to COMPOSE_PROFILES
 # in the box's .env (the whole list: edge,et-al,testbench), with the errands
-# its modes mount (errands-compute, errands-web, errands-scripts).
+# its modes mount (errands-compute, errands-web, errands-scripts, errands-images).
 #
 # It shares nothing with the box's chat but the network: its own Mongo, its own
 # sign-in client, its own gateway key.  No port is published; the box's edge
@@ -157,6 +157,10 @@ services:
       TESTBENCH_SEARCH_URL: http://errands-web:8080/mcp
       # Which of the web errand's tools the search mode offers (X-Errands-Tools).
       TESTBENCH_SEARCH_TOOLS: ${TESTBENCH_SEARCH_TOOLS:-web_search,read_page,weather}
+      # Which benchmark modes carry draw, the images errand's tool (instant,
+      # thinking, pro).  Empty: none, and errands-images isn't needed.
+      TESTBENCH_DRAW_MODES: ${TESTBENCH_DRAW_MODES:-}
+      TESTBENCH_IMAGES_URL: http://errands-images:8080/mcp
     volumes:
       # The module itself, read-only: render.js and the prompts.  A directory,
       # never a single file, so a `git pull` here reaches the container.
@@ -185,10 +189,13 @@ services:
       errands-web:
         condition: service_healthy
         required: false
-    # default: the gateway and the edge.  errands-compute and errands-web: the
+      errands-images:
+        condition: service_healthy
+        required: false
+    # default: the gateway and the edge.  errands-compute, errands-web and errands-images: the
     # networks the errands are on, so they're reachable from the chats that
     # mount them and from nothing else.
-    networks: [default, errands-compute, errands-web]
+    networks: [default, errands-compute, errands-web, errands-images]
     restart: unless-stopped
 
   # The pricing service (pricing/): the cost report's math as MCP tools, for
@@ -240,6 +247,10 @@ networks:
   # route off the host from here: the proxy and the search engine have their
   # own way out on the default network, and the web service has none.
   errands-web:
+    internal: true
+  # The chat and the images service.  The service reaches the gateway on the
+  # default network; nothing on this one has a route off the host.
+  errands-images:
     internal: true
 
 volumes:

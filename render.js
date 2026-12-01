@@ -79,15 +79,16 @@ fills["[WHERE_THE_PROGRAM_RUNS]"] = jupyterhub
 // overlay: a short lead-in, then the same sections.
 // The errands' prompt sections live with the errands (errands/prompts,
 // mounted at /errands-prompts); the testbench's own are in prompts/ here.
-const ERRAND_PROMPTS = new Set(["search.txt", "compute.txt", "run-python.txt", "with-python.txt"]);
+const ERRAND_PROMPTS = new Set(["search.txt", "compute.txt", "run-python.txt", "with-python.txt", "draw.txt"]);
 const errandPrompts = (env.TESTBENCH_ERRAND_PROMPTS ?? "/errands-prompts").trim();
 
-function prompt(mode, withBase = true, withPython = false) {
+function prompt(mode, withBase = true, withPython = false, withDraw = false) {
   const dir = path.join(__dirname, "prompts");
   const read = (name) => fs.readFileSync(path.join(ERRAND_PROMPTS.has(name) ? errandPrompts : dir, name), "utf8");
   const own = read(`${mode}.txt`);
   let text = withBase ? read("base.txt") + "\n\n" + own : own;
   if (withPython) text = text.replace(/\s+$/, "") + "\n\n" + read("with-python.txt");
+  if (withDraw) text = text.replace(/\s+$/, "") + "\n\n" + read("draw.txt");
   if (text.includes("[RUN_PYTHON]")) text = text.split("[RUN_PYTHON]").join(read("run-python.txt").replace(/\s+$/, ""));
   for (const [k, v] of Object.entries(fills)) text = text.split(k).join(v);
   const left = text.match(/\[[A-Z_]+\]/g);
@@ -131,7 +132,6 @@ if (searchOn && (!searchTools.length || searchTools.some((t) => !WEB_TOOLS.inclu
   process.exit(1);
 }
 const SEARCH_SERVER = "web";
-const anyTools = pricingOn || computeOn || searchOn;
 
 // The three benchmark modes can carry run_python too, on a box that asks for
 // it: TESTBENCH_COMPUTE_MODES names them (instant, thinking, pro).  Empty,
@@ -146,6 +146,18 @@ if (strangers.length) {
   console.error(`testbench: TESTBENCH_COMPUTE_MODES names ${strangers.join(", ")}; it takes any of ${BENCH.join(", ")}, with commas between.`);
   process.exit(1);
 }
+// draw, the images errand's one tool, the same way: TESTBENCH_DRAW_MODES names
+// the benchmark modes that carry it, and needs errands-images running.  Off
+// by default for the same reason: the schema and prompts/draw.txt ride every
+// turn of a mode that carries it, and each picture is a cent or more.
+const drawModes = [...new Set((env.TESTBENCH_DRAW_MODES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
+const drawStrangers = drawModes.filter((k) => !BENCH.includes(k));
+if (drawStrangers.length) {
+  console.error(`testbench: TESTBENCH_DRAW_MODES names ${drawStrangers.join(", ")}; it takes any of ${BENCH.join(", ")}, with commas between.`);
+  process.exit(1);
+}
+const drawOn = drawModes.length > 0;
+const IMAGES_SERVER = "images";
 if (pythonModes.length && !computeOn) {
   console.error("testbench: TESTBENCH_COMPUTE_MODES is set and the math mode is off.  Set TESTBENCH_COMPUTE_MODEL and add errands-compute to COMPOSE_PROFILES first: the modes share its service.");
   process.exit(1);
@@ -180,11 +192,14 @@ const modes = [
     process.exit(1);
   }
   const python = pythonModes.includes(m.key);
+  const draws = drawModes.includes(m.key);
+  const mcp = [...(m.mcp ?? []), ...(python ? [COMPUTE_SERVER] : []), ...(draws ? [IMAGES_SERVER] : [])];
   return { ...m, model: need(`${P}_MODEL`, m.model), effort, context,
-           mcp: python ? [COMPUTE_SERVER] : m.mcp,
-           responses: flag(`${P}_RESPONSES`, m.responses), prefix: prompt(m.key, m.base !== false, python) };
+           mcp: mcp.length ? mcp : undefined,
+           responses: flag(`${P}_RESPONSES`, m.responses), prefix: prompt(m.key, m.base !== false, python, draws) };
 });
 
+const anyTools = pricingOn || computeOn || searchOn || drawOn;
 const endpoint = need("TESTBENCH_ENDPOINT_NAME", "Testbench");
 const stepLimit = Number(need("TESTBENCH_STEP_LIMIT", "40"));
 if (!Number.isInteger(stepLimit) || stepLimit < 10) {
@@ -205,9 +220,9 @@ const specs = modes.map((m, i) => `    - name: ${q(m.key)}
         maxContextTokens: ${m.context}
         promptPrefix: ${q(m.prefix)}`).join("\n");
 
-// The tool servers: compose network names, no secrets, and no identity
-// headers, but for one: the compute server is told who's asking when it keeps
-// programs for the hub (TESTBENCH_KEEP_PROGRAMS), and only then.  /mcp with no trailing slash: a slash
+// The tool servers: compose network names, no secrets, and an identity header
+// only where the server needs one: the web and images errands always, and the
+// compute server only when it keeps programs for the hub (TESTBENCH_KEEP_PROGRAMS).  /mcp with no trailing slash: a slash
 // gets a 307 the client won't follow.  allowedDomains gates declared servers
 // too, and lists each host a URL names; allowedAddresses lets LibreChat's
 // SSRF guard past a private address.
@@ -238,6 +253,12 @@ function mcpBlock() {
     ...(searchOn ? [{ key: SEARCH_SERVER, ...serverUrl("TESTBENCH_SEARCH_URL", "http://errands-web:8080/mcp"),
       title: "Web", description: "Searches the open web and reads the pages its searches return.",
       timeout: 90000, identity: true, tools: searchTools }] : []),
+    // Always told who's asking: each picture is a ledger row under that person
+    // (errands/images/server.py).  timeout: the image model takes up to half a
+    // minute, and the service waits up to two.
+    ...(drawOn ? [{ key: IMAGES_SERVER, ...serverUrl("TESTBENCH_IMAGES_URL", "http://errands-images:8080/mcp"),
+      title: "Images", description: "Draws one picture from a description.",
+      timeout: 150000, identity: true }] : []),
   ];
   return `
 mcpSettings:
@@ -399,4 +420,4 @@ if (lost.length) {
   for (const k of lost) console.error(`  ${k}`);
   process.exit(1);
 }
-console.log(`testbench: wrote ${out}: ${modes.map((m) => `${m.label}=${m.model}/${m.effort}${pythonModes.includes(m.key) ? "+python" : ""}`).join(", ")}`);
+console.log(`testbench: wrote ${out}: ${modes.map((m) => `${m.label}=${m.model}/${m.effort}${pythonModes.includes(m.key) ? "+python" : ""}${drawModes.includes(m.key) ? "+draw" : ""}`).join(", ")}`);

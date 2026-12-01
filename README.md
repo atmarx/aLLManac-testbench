@@ -16,7 +16,7 @@ Every value in that table is a line in the box's `.env` (`env.snippet`), so a bo
 
 **The effort column is a wish unless the gateway pins it.**  LibreChat 0.8.8 sends a spec's `reasoning_effort` only for model names it takes for a reasoning model (`^o\d` or `gpt-5`), on Chat Completions and Responses alike, and drops it in silence for any other.  `gpt-6.2-*` is neither.  So a box gives each mode a gateway model name of its own that carries the effort (the Lounge's are `testbench-instant`, `testbench-thinking` and `testbench-pro`), and the `*_MODEL` lines name those.  The `*_EFFORT` lines change nothing on such a name.  They stay as the record of what each mode is meant to be.  Read `reasoning_tokens` in the gateway's spend rows to check.
 
-The picker shows those three, plus the two optional modes below when a box turns them on, and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no memory and no sharing.  LibreChat's own web search stays off; the open web comes only through the search mode's tools (below).  The three modes have no tools unless a box gives them the math mode's (`TESTBENCH_COMPUTE_MODES`, below).  Temporary chats work as LibreChat's default allows.
+The picker shows those three, plus the two optional modes below when a box turns them on, and nothing else.  A person can't pick a bare model, change a mode's effort, or see or edit its system prompt: the specs are enforced, the parameters panel is off, and LibreChat strips a spec's prompt before it reaches the browser.  There are no agents, no uploads, no memory and no sharing.  LibreChat's own web search stays off; the open web comes only through the search mode's tools (below).  The three modes have no tools unless a box gives them the math mode's (`TESTBENCH_COMPUTE_MODES`, below) or drawing (`TESTBENCH_DRAW_MODES`, below).  Temporary chats work as LibreChat's default allows.
 
 ## The pricing mode
 
@@ -39,6 +39,15 @@ Optional, and off unless both switches are on: `errands-compute` in `COMPOSE_PRO
 - **A file is the person's to make.**  Asked for an SVG, a PDF, a higher resolution or the code, the mode ends its answer with the whole program and the one `savefig` line that writes the file, and says where it runs: the JupyterHub named in `ERRANDS_JUPYTERHUB_URL`, or, with that empty, anywhere Python has the four packages.  The server returns PNGs only.  An SVG can carry script and would be served from the chat's own address, and a program hidden in a PNG's metadata would travel unseen with whatever data was pasted into it.
 - **The benchmark modes can carry it too.**  `TESTBENCH_COMPUTE_MODES` takes any of `instant`, `thinking` and `pro`.  A mode named there pins the same server and gets the tool's prompt sections after its own overlay (the errand's `prompts/with-python.txt`, then `prompts/run-python.txt`, the file the math mode's prompt takes in as well).  It is off by default for the reason the pricing tools ride only their own mode: the schema and the sections are about 1,900 tokens on every turn, and a benchmark mode that carries them is no longer the mode that was measured.  Turn it on where the box is for use, and leave it off where the box is for comparison.  Not yet run on a box: `run_python` under the Responses API (Pro), and whether Instant at low effort writes programs that run.
 - **Memory:** `ERRANDS_COMPUTE_WORKERS` (2) programs at once, each up to 2 GiB, in `ERRANDS_COMPUTE_MEM` (5g).  Raise both together.
+
+## Drawing a picture
+
+Optional, and off unless `TESTBENCH_DRAW_MODES` names a benchmark mode (any of `instant`, `thinking`, `pro`) and `errands-images` is in `COMPOSE_PROFILES`.  A mode named there carries the images errand's one tool, `draw`, and gets the errand's `prompts/draw.txt` after its own overlay (and after the run_python sections, if it carries those too).  There is no drawing mode of its own: a person asks for a picture in the mode they're in, as they would elsewhere.
+
+- **Through the gateway.**  The service calls the box's gateway with its own key and the person's email as `user`, so each picture is a ledger row under them.  Its gateway lines and how to mint the key are in the errand's `images/README.md`.
+- **Generate only, one picture a call,** square, wide or tall, and a per-person ceiling an hour.  No editing, and no picture goes in.
+- **The picture is a file.**  The chat saves it with the person's files as well as showing it, and deleting the chat doesn't delete it.  `NOTICE.md` has to say so before a box turns this on.
+- **Cost:** MAI-Image-2.7-Flash is about a cent a picture and 2.7 about 3.5 cents (Azure's retail price, 2026-11).  The tool's schema and the prompt sections ride every turn of a mode that carries it.
 
 ## The search mode
 
